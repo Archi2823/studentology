@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.Studentology"
+        parent="Theme.AppCompat.Light.NoActionBar">
+
+        <item name="colorPrimary">#315DB5</item>
+        <item name="colorPrimaryDark">#244A9A</item>
+        <item name="colorAccent">#315DB5</item>
+
+        <item name="android:statusBarColor">#F4F7FC</item>
+        <item name="android:navigationBarColor">#F4F7FC</item>
+        <item name="android:windowLightStatusBar">true</item>
+
+    </style>
+
+</resources>
