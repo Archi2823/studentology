@@ -1,6 +1,7 @@
 
 package com.archi.studentology;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Patterns;
@@ -39,11 +40,12 @@ public class RegisterActivity extends AppCompatActivity {
 
         btnRegister.setOnClickListener(v -> registerUser());
 
-        tvLogin.setOnClickListener(v ->
-                Toast.makeText(this,
-                        "Login screen coming next",
-                        Toast.LENGTH_SHORT).show()
-        );
+        // Navigate to Login screen
+        tvLogin.setOnClickListener(v -> {
+            Intent intent = new Intent(RegisterActivity.this, loginActivity.class);
+            startActivity(intent);
+            finish();
+        });
     }
 
     private void registerUser() {
@@ -128,18 +130,37 @@ public class RegisterActivity extends AppCompatActivity {
                                                 Toast.LENGTH_LONG
                                         ).show();
 
+                                        // Navigate to Login screen
+                                        FirebaseAuth.getInstance().signOut();
+
+                                        Intent intent = new Intent(
+                                                RegisterActivity.this,
+                                                loginActivity.class
+                                        );
+
+                                        intent.setFlags(
+                                                Intent.FLAG_ACTIVITY_NEW_TASK |
+                                                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                        );
+
+                                        startActivity(intent);
+                                        finish();
                                     });
 
                         } else {
+
                             btnRegister.setEnabled(true);
                             btnRegister.setText("REGISTER");
 
-                            Toast.makeText(this,
+                            Toast.makeText(
+                                    RegisterActivity.this,
                                     "Registration successful!",
-                                    Toast.LENGTH_LONG).show();
+                                    Toast.LENGTH_LONG
+                            ).show();
                         }
 
                     } else {
+
                         btnRegister.setEnabled(true);
                         btnRegister.setText("REGISTER");
 
