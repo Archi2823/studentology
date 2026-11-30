@@ -17,6 +17,20 @@
             android:theme="@style/Theme.Studentology"/>
 
         <activity
+            android:name=".ManageStudentActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Studentology"/>
+
+        <activity
+            android:name=".AdminDashboardActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Studentology" />
+
+        <activity
+            android:name=".StudentDashboardActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Studentology" />
+        <activity
             android:name=".loginActivity"
             android:exported="true"
             android:theme="@style/Theme.Studentology"/>
