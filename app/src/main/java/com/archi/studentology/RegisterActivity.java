@@ -16,6 +16,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.UserProfileChangeRequest;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FieldValue;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -28,8 +29,6 @@ public class RegisterActivity extends AppCompatActivity {
 
     private FirebaseAuth mAuth;
     private FirebaseFirestore db;
-
-    private static final String ADMIN_EMAIL = "upadhyaysisters53@gmail.com";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -115,6 +114,7 @@ public class RegisterActivity extends AppCompatActivity {
         btnRegister.setEnabled(false);
         btnRegister.setText("Please wait...");
 
+        // Create account in Firebase Authentication
         mAuth.createUserWithEmailAndPassword(email, password)
                 .addOnCompleteListener(this, task -> {
 
@@ -147,7 +147,7 @@ public class RegisterActivity extends AppCompatActivity {
                 });
     }
 
-    // Save newly registered user to Firestore
+    // Save user details in Firestore database
     private void saveUserToFirestore(FirebaseUser user,
                                      String name, String email) {
 
@@ -159,20 +159,17 @@ public class RegisterActivity extends AppCompatActivity {
         user.updateProfile(profile)
                 .addOnCompleteListener(profileTask -> {
 
-                    // Create user document
                     Map<String, Object> userData = new HashMap<>();
 
                     userData.put("uid", user.getUid());
                     userData.put("name", name);
                     userData.put("email", email);
 
-                    // Default role
-                    String role = email.equalsIgnoreCase(ADMIN_EMAIL)
-                            ? "admin" : "student";
+                    // Default role for new registrations
+                    userData.put("role", "student");
 
-                    userData.put("role", role);
                     userData.put("createdAt",
-                            com.google.firebase.firestore.FieldValue.serverTimestamp());
+                            FieldValue.serverTimestamp());
 
                     db.collection("users")
                             .document(user.getUid())
@@ -185,9 +182,10 @@ public class RegisterActivity extends AppCompatActivity {
                                         "Registration successful!",
                                         Toast.LENGTH_LONG).show();
 
-                                // Sign out and return to Login
+                                // Sign out after registration
                                 mAuth.signOut();
 
+                                // Go to Login screen
                                 Intent intent = new Intent(
                                         RegisterActivity.this,
                                         loginActivity.class
