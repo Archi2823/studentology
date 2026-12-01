@@ -34,6 +34,12 @@
             android:name=".loginActivity"
             android:exported="true"
             android:theme="@style/Theme.Studentology"/>
+
+        <activity
+            android:name=".MyProfileActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Studentology"/>
+
         <activity
             android:name=".RegisterActivity"
             android:exported="true"

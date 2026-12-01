@@ -15,6 +15,10 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.UserProfileChangeRequest;
+import com.google.firebase.firestore.FirebaseFirestore;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class RegisterActivity extends AppCompatActivity {
 
@@ -23,6 +27,9 @@ public class RegisterActivity extends AppCompatActivity {
     private TextView tvLogin;
 
     private FirebaseAuth mAuth;
+    private FirebaseFirestore db;
+
+    private static final String ADMIN_EMAIL = "upadhyaysisters53@gmail.com";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -30,6 +37,7 @@ public class RegisterActivity extends AppCompatActivity {
         setContentView(R.layout.activity_register);
 
         mAuth = FirebaseAuth.getInstance();
+        db = FirebaseFirestore.getInstance();
 
         etName = findViewById(R.id.etName);
         etEmail = findViewById(R.id.etEmail);
@@ -40,9 +48,12 @@ public class RegisterActivity extends AppCompatActivity {
 
         btnRegister.setOnClickListener(v -> registerUser());
 
-        // Navigate to Login screen
+        // Navigate to Login
         tvLogin.setOnClickListener(v -> {
-            Intent intent = new Intent(RegisterActivity.this, loginActivity.class);
+            Intent intent = new Intent(
+                    RegisterActivity.this,
+                    loginActivity.class
+            );
             startActivity(intent);
             finish();
         });
@@ -88,7 +99,7 @@ public class RegisterActivity extends AppCompatActivity {
             return;
         }
 
-        // Confirm password validation
+        // Confirm password
         if (TextUtils.isEmpty(confirmPassword)) {
             etConfirmPassword.setError("Confirm your password");
             etConfirmPassword.requestFocus();
@@ -112,68 +123,98 @@ public class RegisterActivity extends AppCompatActivity {
                         FirebaseUser user = mAuth.getCurrentUser();
 
                         if (user != null) {
-
-                            UserProfileChangeRequest profile =
-                                    new UserProfileChangeRequest.Builder()
-                                            .setDisplayName(name)
-                                            .build();
-
-                            user.updateProfile(profile)
-                                    .addOnCompleteListener(profileTask -> {
-
-                                        btnRegister.setEnabled(true);
-                                        btnRegister.setText("REGISTER");
-
-                                        Toast.makeText(
-                                                RegisterActivity.this,
-                                                "Registration successful!",
-                                                Toast.LENGTH_LONG
-                                        ).show();
-
-                                        // Navigate to Login screen
-                                        FirebaseAuth.getInstance().signOut();
-
-                                        Intent intent = new Intent(
-                                                RegisterActivity.this,
-                                                loginActivity.class
-                                        );
-
-                                        intent.setFlags(
-                                                Intent.FLAG_ACTIVITY_NEW_TASK |
-                                                        Intent.FLAG_ACTIVITY_CLEAR_TASK
-                                        );
-
-                                        startActivity(intent);
-                                        finish();
-                                    });
-
+                            saveUserToFirestore(user, name, email);
                         } else {
+                            resetRegisterButton();
 
-                            btnRegister.setEnabled(true);
-                            btnRegister.setText("REGISTER");
-
-                            Toast.makeText(
-                                    RegisterActivity.this,
-                                    "Registration successful!",
-                                    Toast.LENGTH_LONG
-                            ).show();
+                            Toast.makeText(this,
+                                    "User creation failed",
+                                    Toast.LENGTH_LONG).show();
                         }
 
                     } else {
 
-                        btnRegister.setEnabled(true);
-                        btnRegister.setText("REGISTER");
+                        resetRegisterButton();
 
                         String error = task.getException() != null
                                 ? task.getException().getMessage()
                                 : "Registration failed";
 
-                        Toast.makeText(
-                                RegisterActivity.this,
+                        Toast.makeText(this,
                                 error,
-                                Toast.LENGTH_LONG
-                        ).show();
+                                Toast.LENGTH_LONG).show();
                     }
                 });
+    }
+
+    // Save newly registered user to Firestore
+    private void saveUserToFirestore(FirebaseUser user,
+                                     String name, String email) {
+
+        UserProfileChangeRequest profile =
+                new UserProfileChangeRequest.Builder()
+                        .setDisplayName(name)
+                        .build();
+
+        user.updateProfile(profile)
+                .addOnCompleteListener(profileTask -> {
+
+                    // Create user document
+                    Map<String, Object> userData = new HashMap<>();
+
+                    userData.put("uid", user.getUid());
+                    userData.put("name", name);
+                    userData.put("email", email);
+
+                    // Default role
+                    String role = email.equalsIgnoreCase(ADMIN_EMAIL)
+                            ? "admin" : "student";
+
+                    userData.put("role", role);
+                    userData.put("createdAt",
+                            com.google.firebase.firestore.FieldValue.serverTimestamp());
+
+                    db.collection("users")
+                            .document(user.getUid())
+                            .set(userData)
+                            .addOnSuccessListener(unused -> {
+
+                                resetRegisterButton();
+
+                                Toast.makeText(this,
+                                        "Registration successful!",
+                                        Toast.LENGTH_LONG).show();
+
+                                // Sign out and return to Login
+                                mAuth.signOut();
+
+                                Intent intent = new Intent(
+                                        RegisterActivity.this,
+                                        loginActivity.class
+                                );
+
+                                intent.setFlags(
+                                        Intent.FLAG_ACTIVITY_NEW_TASK |
+                                                Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                );
+
+                                startActivity(intent);
+                                finish();
+                            })
+                            .addOnFailureListener(e -> {
+
+                                resetRegisterButton();
+
+                                Toast.makeText(this,
+                                        "Profile save failed: "
+                                                + e.getMessage(),
+                                        Toast.LENGTH_LONG).show();
+                            });
+                });
+    }
+
+    private void resetRegisterButton() {
+        btnRegister.setEnabled(true);
+        btnRegister.setText("REGISTER");
     }
 }
