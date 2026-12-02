@@ -20,16 +20,20 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 import com.google.firebase.Timestamp;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class StudentDashboardActivity extends AppCompatActivity {
 
@@ -48,6 +52,32 @@ public class StudentDashboardActivity extends AppCompatActivity {
     private final int mutedText = Color.rgb(125, 120, 135);
 
     private boolean isHomeScreen = true;
+
+    // Firebase dashboard configuration
+    private ListenerRegistration dashboardConfigListener;
+
+    private final Map<String, Boolean> dashboardVisibility = new HashMap<>();
+
+    private final List<String> dashboardCardOrder = new ArrayList<>(
+            Arrays.asList(
+                    "courses",
+                    "studyMaterial",
+                    "assignments",
+                    "examinations",
+                    "timetable",
+                    "results"
+            )
+    );
+
+    private final String[] dashboardKeys = {
+            "courses",
+            "studyMaterial",
+            "assignments",
+            "examinations",
+            "timetable",
+            "results",
+            "upcomingEvents"
+    };
 
     private static class EventItem {
         String id;
@@ -131,6 +161,9 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         setContentView(root);
 
+        // Load Firebase dashboard settings
+        loadDashboardConfiguration();
+
         loadStudentName();
         showHome();
 
@@ -151,6 +184,106 @@ public class StudentDashboardActivity extends AppCompatActivity {
         );
     }
 
+    // ---------------------------------------------------------
+    // FIREBASE DASHBOARD CONFIGURATION
+    // ---------------------------------------------------------
+
+    private void loadDashboardConfiguration() {
+
+        // Default: all sections visible
+        for (String key : dashboardKeys) {
+            dashboardVisibility.put(key, true);
+        }
+
+        dashboardConfigListener = db.collection("dashboardConfig")
+                .document("studentDashboard")
+                .addSnapshotListener((document, error) -> {
+
+                    if (error != null) {
+                        return;
+                    }
+
+                    if (document != null && document.exists()) {
+
+                        // Load section visibility
+                        for (String key : dashboardKeys) {
+
+                            Boolean value =
+                                    document.getBoolean("show_" + key);
+
+                            if (value != null) {
+                                dashboardVisibility.put(key, value);
+                            }
+                        }
+
+                        // Load card order
+                        Object orderObject = document.get("cardOrder");
+
+                        if (orderObject instanceof List<?>) {
+
+                            List<?> savedOrder = (List<?>) orderObject;
+
+                            if (!savedOrder.isEmpty()) {
+
+                                dashboardCardOrder.clear();
+
+                                for (Object item : savedOrder) {
+
+                                    if (item instanceof String) {
+
+                                        String key = (String) item;
+
+                                        if (Arrays.asList(dashboardKeys).contains(key)
+                                                && !key.equals("upcomingEvents")
+                                                && !dashboardCardOrder.contains(key)) {
+
+                                            dashboardCardOrder.add(key);
+                                        }
+                                    }
+                                }
+
+                                // Add any missing cards at the end
+                                for (String key : dashboardKeys) {
+
+                                    if (!key.equals("upcomingEvents")
+                                            && !dashboardCardOrder.contains(key)) {
+
+                                        dashboardCardOrder.add(key);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Refresh only if student is currently on Home
+                    if (contentContainer != null && isHomeScreen) {
+                        showHome();
+                    }
+                });
+    }
+
+    private boolean isDashboardSectionVisible(String key) {
+
+        Boolean visible = dashboardVisibility.get(key);
+
+        // If no setting exists, show section by default
+        return visible == null || visible;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+
+        if (dashboardConfigListener != null) {
+            dashboardConfigListener.remove();
+            dashboardConfigListener = null;
+        }
+    }
+
+    // ---------------------------------------------------------
+    // STUDENT PROFILE NAME
+    // ---------------------------------------------------------
+
     private void loadStudentName() {
 
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
@@ -165,11 +298,16 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 .addOnSuccessListener(document -> {
 
                     if (document.exists()) {
+
                         String name = document.getString("name");
 
                         if (name != null && !name.trim().isEmpty()) {
+
                             studentName = name.trim();
-                            showHome();
+
+                            if (isHomeScreen) {
+                                showHome();
+                            }
                         }
                     }
                 });
@@ -189,6 +327,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
         }
     }
 
+    // ---------------------------------------------------------
+    // STUDENT HOME DASHBOARD
+    // ---------------------------------------------------------
+
     private void showHome() {
 
         isHomeScreen = true;
@@ -201,6 +343,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
         mainLayout.setOrientation(LinearLayout.VERTICAL);
         mainLayout.setPadding(dp(20), dp(25), dp(20), dp(25));
 
+        // Brand
         TextView brand = new TextView(this);
         brand.setText("STUDENTOLOGY");
         brand.setTextSize(13);
@@ -209,6 +352,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
         brand.setTypeface(null, Typeface.BOLD);
         mainLayout.addView(brand);
 
+        // Dashboard title
         TextView title = new TextView(this);
         title.setText("Student Dashboard");
         title.setTextSize(24);
@@ -248,16 +392,20 @@ public class StudentDashboardActivity extends AppCompatActivity {
         greetingCard.addView(name);
 
         TextView welcome = new TextView(this);
-        welcome.setText("Welcome back! Ready to learn something new today?");
+        welcome.setText(
+                "Welcome back! Ready to learn something new today?"
+        );
         welcome.setTextSize(13);
         welcome.setTextColor(Color.WHITE);
         greetingCard.addView(welcome);
 
         TextView currentDate = new TextView(this);
-        currentDate.setText(new SimpleDateFormat(
-                "EEEE, dd MMMM yyyy",
-                Locale.getDefault()
-        ).format(new Date()));
+        currentDate.setText(
+                new SimpleDateFormat(
+                        "EEEE, dd MMMM yyyy",
+                        Locale.getDefault()
+                ).format(new Date())
+        );
 
         currentDate.setTextSize(12);
         currentDate.setTextColor(Color.rgb(235, 225, 255));
@@ -266,33 +414,40 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         mainLayout.addView(greetingCard);
 
-        // Upcoming events heading
-        LinearLayout eventHeadingRow = new LinearLayout(this);
-        eventHeadingRow.setOrientation(LinearLayout.HORIZONTAL);
-        eventHeadingRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Upcoming Events - controlled by Firebase
+        if (isDashboardSectionVisible("upcomingEvents")) {
 
-        TextView eventTitle = new TextView(this);
-        eventTitle.setText("Upcoming Events");
-        eventTitle.setTextSize(20);
-        eventTitle.setTextColor(darkText);
-        eventTitle.setTypeface(null, Typeface.BOLD);
+            LinearLayout eventHeadingRow = new LinearLayout(this);
+            eventHeadingRow.setOrientation(LinearLayout.HORIZONTAL);
+            eventHeadingRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        eventHeadingRow.addView(eventTitle);
+            TextView eventTitle = new TextView(this);
+            eventTitle.setText("Upcoming Events");
+            eventTitle.setTextSize(20);
+            eventTitle.setTextColor(darkText);
+            eventTitle.setTypeface(null, Typeface.BOLD);
 
-        mainLayout.addView(eventHeadingRow);
+            eventHeadingRow.addView(eventTitle);
+            mainLayout.addView(eventHeadingRow);
 
-        TextView eventSubtitle = new TextView(this);
-        eventSubtitle.setText("Don't miss what's happening at your college");
-        eventSubtitle.setTextSize(12);
-        eventSubtitle.setTextColor(mutedText);
-        eventSubtitle.setPadding(0, dp(4), 0, dp(12));
-        mainLayout.addView(eventSubtitle);
+            TextView eventSubtitle = new TextView(this);
+            eventSubtitle.setText(
+                    "Don't miss what's happening at your college"
+            );
+            eventSubtitle.setTextSize(12);
+            eventSubtitle.setTextColor(mutedText);
+            eventSubtitle.setPadding(0, dp(4), 0, dp(12));
+            mainLayout.addView(eventSubtitle);
 
-        eventsContainer = new LinearLayout(this);
-        eventsContainer.setOrientation(LinearLayout.VERTICAL);
-        mainLayout.addView(eventsContainer);
+            eventsContainer = new LinearLayout(this);
+            eventsContainer.setOrientation(LinearLayout.VERTICAL);
+            mainLayout.addView(eventsContainer);
 
-        loadUpcomingEvents();
+            loadUpcomingEvents();
+
+        } else {
+            eventsContainer = null;
+        }
 
         // Dashboard cards heading
         TextView sectionTitle = new TextView(this);
@@ -304,63 +459,101 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         mainLayout.addView(sectionTitle);
 
-        // First row
-        LinearLayout row1 = createCardRow();
+        // Create all dashboard cards
+        Map<String, LinearLayout> cardViews = new HashMap<>();
 
-        row1.addView(createDashboardCard(
+        cardViews.put("courses", createDashboardCard(
                 "📚",
                 "My Courses",
                 "View enrolled courses",
                 () -> showFeature("My Courses")
-        ), createCardParams());
+        ));
 
-        row1.addView(createDashboardCard(
+        cardViews.put("studyMaterial", createDashboardCard(
                 "📖",
                 "Study Material",
                 "Access notes and resources",
                 () -> showFeature("Study Material")
-        ), createCardParams());
+        ));
 
-        mainLayout.addView(row1);
-
-        // Second row
-        LinearLayout row2 = createCardRow();
-
-        row2.addView(createDashboardCard(
+        cardViews.put("assignments", createDashboardCard(
                 "📝",
                 "Assignments",
                 "View and submit assignments",
                 () -> showFeature("Assignments")
-        ), createCardParams());
+        ));
 
-        row2.addView(createDashboardCard(
+        cardViews.put("examinations", createDashboardCard(
                 "🎓",
                 "Examinations",
                 "Exam details and schedules",
                 () -> showFeature("Examinations")
-        ), createCardParams());
+        ));
 
-        mainLayout.addView(row2);
-
-        // Third row
-        LinearLayout row3 = createCardRow();
-
-        row3.addView(createDashboardCard(
+        cardViews.put("timetable", createDashboardCard(
                 "📅",
                 "Timetable",
                 "View your class schedule",
                 () -> showFeature("Timetable")
-        ), createCardParams());
+        ));
 
-        row3.addView(createDashboardCard(
+        cardViews.put("results", createDashboardCard(
                 "🏆",
                 "Results",
                 "Check academic results",
                 () -> showFeature("Results")
-        ), createCardParams());
+        ));
 
-        mainLayout.addView(row3);
+        // Add cards according to Firebase order and visibility
+        LinearLayout currentRow = null;
+        int cardsInCurrentRow = 0;
+        int visibleCardCount = 0;
 
+        for (String key : dashboardCardOrder) {
+
+            if (!isDashboardSectionVisible(key)) {
+                continue;
+            }
+
+            LinearLayout card = cardViews.get(key);
+
+            if (card == null) {
+                continue;
+            }
+
+            if (currentRow == null || cardsInCurrentRow == 2) {
+
+                currentRow = createCardRow();
+                cardsInCurrentRow = 0;
+
+                mainLayout.addView(currentRow);
+            }
+
+            currentRow.addView(card, createCardParams());
+
+            cardsInCurrentRow++;
+            visibleCardCount++;
+        }
+
+        // Show message if admin has hidden every card
+        if (visibleCardCount == 0) {
+
+            TextView emptyDashboard = new TextView(this);
+            emptyDashboard.setText(
+                    "Dashboard sections are currently unavailable."
+            );
+            emptyDashboard.setTextSize(13);
+            emptyDashboard.setTextColor(mutedText);
+            emptyDashboard.setGravity(Gravity.CENTER);
+            emptyDashboard.setPadding(
+                    dp(15), dp(25), dp(15), dp(25)
+            );
+            emptyDashboard.setBackground(rounded(Color.WHITE, 15));
+
+            mainLayout.addView(emptyDashboard);
+        }
+
+        // Logout button
         Button btnLogout = new Button(this);
         btnLogout.setText("Logout");
         btnLogout.setAllCaps(false);
@@ -380,6 +573,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
         contentContainer.addView(scrollView);
     }
 
+    // ---------------------------------------------------------
+    // UPCOMING EVENTS FROM FIRESTORE
+    // ---------------------------------------------------------
+
     private void loadUpcomingEvents() {
 
         if (eventsContainer == null) {
@@ -392,6 +589,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 .whereEqualTo("isActive", true)
                 .get()
                 .addOnSuccessListener(snapshot -> {
+
+                    if (eventsContainer == null) {
+                        return;
+                    }
 
                     List<EventItem> eventList = new ArrayList<>();
 
@@ -413,7 +614,8 @@ public class StudentDashboardActivity extends AppCompatActivity {
                         }
 
                         String title = document.getString("title");
-                        String description = document.getString("description");
+                        String description =
+                                document.getString("description");
                         String venue = document.getString("venue");
 
                         eventList.add(new EventItem(
@@ -425,8 +627,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
                         ));
                     }
 
-                    Collections.sort(eventList,
-                            Comparator.comparing(event -> event.date));
+                    Collections.sort(
+                            eventList,
+                            Comparator.comparing(event -> event.date)
+                    );
 
                     if (eventList.isEmpty()) {
                         showNoEvents();
@@ -442,8 +646,15 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
     private void showNoEvents() {
 
+        if (eventsContainer == null) {
+            return;
+        }
+
         TextView empty = new TextView(this);
-        empty.setText("🎉  No upcoming events right now.\nCheck back later for new updates!");
+        empty.setText(
+                "🎉  No upcoming events right now.\n" +
+                        "Check back later for new updates!"
+        );
         empty.setTextSize(13);
         empty.setTextColor(mutedText);
         empty.setPadding(dp(16), dp(18), dp(16), dp(18));
@@ -454,15 +665,26 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
     private void showEventsError() {
 
+        if (eventsContainer == null) {
+            return;
+        }
+
         TextView error = new TextView(this);
-        error.setText("Unable to load events. Please try again later.");
+        error.setText(
+                "Unable to load events. Please try again later."
+        );
         error.setTextSize(13);
         error.setTextColor(mutedText);
         error.setPadding(dp(12), dp(15), dp(12), dp(15));
+
         eventsContainer.addView(error);
     }
 
     private void addStudentEventCard(EventItem event) {
+
+        if (eventsContainer == null) {
+            return;
+        }
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -484,9 +706,9 @@ public class StudentDashboardActivity extends AppCompatActivity {
         dateBlock.setOrientation(LinearLayout.VERTICAL);
         dateBlock.setGravity(Gravity.CENTER);
         dateBlock.setPadding(dp(10), dp(10), dp(10), dp(10));
-        dateBlock.setBackground(rounded(
-                Color.rgb(240, 233, 252), 12
-        ));
+        dateBlock.setBackground(
+                rounded(Color.rgb(240, 233, 252), 12)
+        );
 
         SimpleDateFormat dayFormat =
                 new SimpleDateFormat("dd", Locale.getDefault());
@@ -502,7 +724,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
         dateBlock.addView(day);
 
         TextView month = new TextView(this);
-        month.setText(monthFormat.format(event.date).toUpperCase(Locale.getDefault()));
+        month.setText(
+                monthFormat.format(event.date)
+                        .toUpperCase(Locale.getDefault())
+        );
         month.setTextSize(11);
         month.setTextColor(purple);
         month.setTypeface(null, Typeface.BOLD);
@@ -510,6 +735,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         card.addView(dateBlock);
 
+        // Event details
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
         details.setPadding(dp(13), 0, 0, 0);
@@ -546,15 +772,21 @@ public class StudentDashboardActivity extends AppCompatActivity {
         time.setPadding(0, dp(5), 0, 0);
         details.addView(time);
 
-        card.addView(details,
+        card.addView(
+                details,
                 new LinearLayout.LayoutParams(
                         0,
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         1
-                ));
+                )
+        );
 
         eventsContainer.addView(card);
     }
+
+    // ---------------------------------------------------------
+    // DASHBOARD CARD UI
+    // ---------------------------------------------------------
 
     private LinearLayout createCardRow() {
 
@@ -583,6 +815,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 );
 
         params.setMargins(dp(5), 0, dp(5), 0);
+
         return params;
     }
 
@@ -627,6 +860,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
         return card;
     }
 
+    // ---------------------------------------------------------
+    // BOTTOM NAVIGATION
+    // ---------------------------------------------------------
+
     private void showCourses() {
         showFeature("Courses");
     }
@@ -634,6 +871,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
     private void showNotifications() {
         showFeature("Notifications");
     }
+
+    // ---------------------------------------------------------
+    // OTHER FEATURE SCREENS
+    // ---------------------------------------------------------
 
     private void showFeature(String featureName) {
 
@@ -665,6 +906,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
         contentContainer.addView(layout);
     }
 
+    // ---------------------------------------------------------
+    // PROFILE
+    // ---------------------------------------------------------
+
     private void openProfile() {
 
         Intent intent = new Intent(
@@ -674,6 +919,10 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         startActivity(intent);
     }
+
+    // ---------------------------------------------------------
+    // NAVIGATION ITEM
+    // ---------------------------------------------------------
 
     private void addNavItem(
             String icon,
@@ -709,8 +958,13 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 );
 
         bottomNavigation.addView(item, params);
+
         item.setOnClickListener(v -> action.run());
     }
+
+    // ---------------------------------------------------------
+    // LOGOUT
+    // ---------------------------------------------------------
 
     private void logout() {
 
@@ -730,15 +984,21 @@ public class StudentDashboardActivity extends AppCompatActivity {
         finish();
     }
 
+    // ---------------------------------------------------------
+    // COMMON UI HELPERS
+    // ---------------------------------------------------------
+
     private GradientDrawable rounded(int color, int radius) {
 
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(radius));
+
         return drawable;
     }
 
     private int dp(int value) {
+
         return (int) (value * getResources()
                 .getDisplayMetrics().density);
     }

@@ -54,7 +54,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         main.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Manage your students and college events.");
+        subtitle.setText("Manage your students, events and dashboard.");
         subtitle.setTextSize(14);
         subtitle.setTextColor(mutedText);
         subtitle.setPadding(0, 0, 0, dp(25));
@@ -85,6 +85,16 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 () -> startActivity(new Intent(
                         AdminDashboardActivity.this,
                         ManageEventsActivity.class
+                ))
+        ));
+
+        main.addView(createOption(
+                "⚙️",
+                "Manage Dashboard",
+                "Control student dashboard sections and card order",
+                () -> startActivity(new Intent(
+                        AdminDashboardActivity.this,
+                        ManageDashboardActivity.class
                 ))
         ));
 
