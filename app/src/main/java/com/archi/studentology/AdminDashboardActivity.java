@@ -1,62 +1,189 @@
+
 package com.archi.studentology;
 
 import android.content.Intent;
-import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
 import android.view.Gravity;
-import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.firebase.auth.FirebaseAuth;
+
 public class AdminDashboardActivity extends AppCompatActivity {
+
+    private final int purple = Color.rgb(108, 66, 193);
+    private final int background = Color.rgb(245, 243, 250);
+    private final int darkText = Color.rgb(55, 45, 70);
+    private final int mutedText = Color.rgb(125, 120, 135);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        showDashboard();
+    }
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(40, 40, 40, 40);
-        layout.setGravity(Gravity.CENTER);
-        layout.setBackgroundColor(Color.rgb(245, 243, 250));
+    private void showDashboard() {
+
+        ScrollView scrollView = new ScrollView(this);
+        scrollView.setFillViewport(true);
+        scrollView.setBackgroundColor(background);
+
+        LinearLayout main = new LinearLayout(this);
+        main.setOrientation(LinearLayout.VERTICAL);
+        main.setPadding(dp(22), dp(35), dp(22), dp(25));
+
+        TextView heading = new TextView(this);
+        heading.setText("Studentology");
+        heading.setTextSize(15);
+        heading.setTextColor(purple);
+        heading.setTypeface(null, Typeface.BOLD);
+        main.addView(heading);
 
         TextView title = new TextView(this);
         title.setText("Admin Dashboard");
-        title.setTextSize(26);
-        title.setTextColor(Color.rgb(69, 39, 138));
-        title.setGravity(Gravity.CENTER);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTextSize(28);
+        title.setTextColor(darkText);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(0, dp(18), 0, dp(5));
+        main.addView(title);
 
-        TextView welcome = new TextView(this);
-        welcome.setText("Welcome, Admin!");
-        welcome.setTextSize(18);
-        welcome.setTextColor(Color.DKGRAY);
-        welcome.setGravity(Gravity.CENTER);
-        welcome.setPadding(0, 20, 0, 30);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Manage your students and college events.");
+        subtitle.setTextSize(14);
+        subtitle.setTextColor(mutedText);
+        subtitle.setPadding(0, 0, 0, dp(25));
+        main.addView(subtitle);
 
-        Button btnManageStudents = new Button(this);
-        btnManageStudents.setText("Manage Students");
-        btnManageStudents.setAllCaps(false);
+        TextView section = new TextView(this);
+        section.setText("Management");
+        section.setTextSize(19);
+        section.setTextColor(darkText);
+        section.setTypeface(null, Typeface.BOLD);
+        section.setPadding(0, 0, 0, dp(15));
+        main.addView(section);
 
-        btnManageStudents.setOnClickListener(v -> {
+        main.addView(createOption(
+                "👩‍🎓",
+                "Manage Students",
+                "View and manage registered students",
+                () -> startActivity(new Intent(
+                        AdminDashboardActivity.this,
+                        ManageStudentActivity.class
+                ))
+        ));
+
+        main.addView(createOption(
+                "📅",
+                "Manage Events",
+                "Add and manage upcoming college events",
+                () -> startActivity(new Intent(
+                        AdminDashboardActivity.this,
+                        ManageEventsActivity.class
+                ))
+        ));
+
+        TextView logout = new TextView(this);
+        logout.setText("Logout");
+        logout.setTextColor(Color.WHITE);
+        logout.setTextSize(15);
+        logout.setTypeface(null, Typeface.BOLD);
+        logout.setGravity(Gravity.CENTER);
+        logout.setPadding(0, dp(14), 0, dp(14));
+
+        GradientDrawable logoutBg = new GradientDrawable();
+        logoutBg.setColor(purple);
+        logoutBg.setCornerRadius(dp(14));
+        logout.setBackground(logoutBg);
+
+        LinearLayout.LayoutParams logoutParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(52)
+                );
+        logoutParams.setMargins(0, dp(25), 0, 0);
+        main.addView(logout, logoutParams);
+
+        logout.setOnClickListener(v -> {
+            FirebaseAuth.getInstance().signOut();
+
             Intent intent = new Intent(
                     AdminDashboardActivity.this,
-                    ManageStudentActivity.class
+                    loginActivity.class
             );
+
+            intent.setFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK |
+                            Intent.FLAG_ACTIVITY_CLEAR_TASK
+            );
+
             startActivity(intent);
+            finish();
         });
 
-        layout.addView(title);
-        layout.addView(welcome);
+        scrollView.addView(main);
+        setContentView(scrollView);
+    }
 
-        layout.addView(btnManageStudents,
+    private LinearLayout createOption(
+            String icon,
+            String title,
+            String description,
+            Runnable action
+    ) {
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(20), dp(18), dp(20), dp(18));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(dp(1), Color.rgb(232, 225, 243));
+        card.setBackground(bg);
+        card.setElevation(dp(3));
+
+        LinearLayout.LayoutParams cardParams =
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                ));
+                );
+        cardParams.setMargins(0, 0, 0, dp(16));
+        card.setLayoutParams(cardParams);
 
-        setContentView(layout);
+        TextView iconView = new TextView(this);
+        iconView.setText(icon);
+        iconView.setTextSize(30);
+        card.addView(iconView);
+
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextSize(18);
+        titleView.setTextColor(darkText);
+        titleView.setTypeface(null, Typeface.BOLD);
+        titleView.setPadding(0, dp(10), 0, dp(5));
+        card.addView(titleView);
+
+        TextView descView = new TextView(this);
+        descView.setText(description);
+        descView.setTextSize(13);
+        descView.setTextColor(mutedText);
+        card.addView(descView);
+
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> action.run());
+
+        return card;
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density);
     }
 }

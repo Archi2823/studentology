@@ -18,29 +18,63 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.Timestamp;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
 public class StudentDashboardActivity extends AppCompatActivity {
 
     private FrameLayout root;
     private FrameLayout contentContainer;
     private LinearLayout bottomNavigation;
+    private LinearLayout eventsContainer;
+
+    private FirebaseFirestore db;
+
+    private String studentName = "Student";
 
     private final int purple = Color.rgb(108, 66, 193);
     private final int background = Color.rgb(245, 243, 250);
     private final int darkText = Color.rgb(55, 45, 70);
     private final int mutedText = Color.rgb(125, 120, 135);
 
-    // Track which screen is currently open
     private boolean isHomeScreen = true;
+
+    private static class EventItem {
+        String id;
+        String title;
+        String description;
+        String venue;
+        Date date;
+
+        EventItem(String id, String title, String description,
+                  String venue, Date date) {
+            this.id = id;
+            this.title = title;
+            this.description = description;
+            this.venue = venue;
+            this.date = date;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        db = FirebaseFirestore.getInstance();
+
         root = new FrameLayout(this);
         root.setBackgroundColor(background);
 
-        // Main content
         contentContainer = new FrameLayout(this);
 
         FrameLayout.LayoutParams contentParams =
@@ -50,10 +84,8 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 );
 
         contentParams.bottomMargin = dp(75);
-
         root.addView(contentContainer, contentParams);
 
-        // Bottom Navigation
         bottomNavigation = new LinearLayout(this);
         bottomNavigation.setOrientation(LinearLayout.HORIZONTAL);
         bottomNavigation.setGravity(Gravity.CENTER);
@@ -69,19 +101,17 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         root.addView(bottomNavigation, navParams);
 
-        // Navigation items
         addNavItem("⌂", "Home", this::showHome);
         addNavItem("📚", "Courses", this::showCourses);
         addNavItem("🔔", "Notifications", this::showNotifications);
         addNavItem("👤", "Profile", this::openProfile);
 
-        // Profile icon - top right
         ImageView profileIcon = new ImageView(this);
         profileIcon.setImageResource(
                 android.R.drawable.ic_menu_myplaces
         );
         profileIcon.setColorFilter(Color.WHITE);
-        profileIcon.setBackgroundColor(purple);
+        profileIcon.setBackground(rounded(purple, 16));
         profileIcon.setPadding(dp(12), dp(12), dp(12), dp(12));
         profileIcon.setClickable(true);
         profileIcon.setFocusable(true);
@@ -101,10 +131,9 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         setContentView(root);
 
-        // Initial dashboard
+        loadStudentName();
         showHome();
 
-        // Handle Android Back button and gesture
         getOnBackPressedDispatcher().addCallback(
                 this,
                 new OnBackPressedCallback(true) {
@@ -114,7 +143,6 @@ public class StudentDashboardActivity extends AppCompatActivity {
                         if (!isHomeScreen) {
                             showHome();
                         } else {
-                            // Allow normal Android back behavior on Home
                             setEnabled(false);
                             getOnBackPressedDispatcher().onBackPressed();
                         }
@@ -123,7 +151,44 @@ public class StudentDashboardActivity extends AppCompatActivity {
         );
     }
 
-    // HOME DASHBOARD
+    private void loadStudentName() {
+
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+
+        if (user == null) {
+            return;
+        }
+
+        db.collection("users")
+                .document(user.getUid())
+                .get()
+                .addOnSuccessListener(document -> {
+
+                    if (document.exists()) {
+                        String name = document.getString("name");
+
+                        if (name != null && !name.trim().isEmpty()) {
+                            studentName = name.trim();
+                            showHome();
+                        }
+                    }
+                });
+    }
+
+    private String getGreeting() {
+
+        int hour = java.util.Calendar.getInstance()
+                .get(java.util.Calendar.HOUR_OF_DAY);
+
+        if (hour >= 5 && hour < 12) {
+            return "Good Morning";
+        } else if (hour >= 12 && hour < 17) {
+            return "Good Afternoon";
+        } else {
+            return "Good Evening";
+        }
+    }
+
     private void showHome() {
 
         isHomeScreen = true;
@@ -136,31 +201,106 @@ public class StudentDashboardActivity extends AppCompatActivity {
         mainLayout.setOrientation(LinearLayout.VERTICAL);
         mainLayout.setPadding(dp(20), dp(25), dp(20), dp(25));
 
-        // Header
+        TextView brand = new TextView(this);
+        brand.setText("STUDENTOLOGY");
+        brand.setTextSize(13);
+        brand.setTextColor(purple);
+        brand.setLetterSpacing(0.12f);
+        brand.setTypeface(null, Typeface.BOLD);
+        mainLayout.addView(brand);
+
         TextView title = new TextView(this);
         title.setText("Student Dashboard");
-        title.setTextSize(25);
-        title.setTextColor(Color.rgb(69, 39, 138));
+        title.setTextSize(24);
+        title.setTextColor(darkText);
         title.setTypeface(null, Typeface.BOLD);
-
+        title.setPadding(0, dp(7), dp(50), 0);
         mainLayout.addView(title);
 
-        // Welcome text
+        // Personalized greeting card
+        LinearLayout greetingCard = new LinearLayout(this);
+        greetingCard.setOrientation(LinearLayout.VERTICAL);
+        greetingCard.setPadding(dp(20), dp(20), dp(20), dp(20));
+        greetingCard.setBackground(rounded(purple, 20));
+        greetingCard.setElevation(dp(4));
+
+        LinearLayout.LayoutParams greetingParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        greetingParams.setMargins(0, dp(20), 0, dp(24));
+        greetingCard.setLayoutParams(greetingParams);
+
+        TextView greeting = new TextView(this);
+        greeting.setText(getGreeting() + ",");
+        greeting.setTextSize(17);
+        greeting.setTextColor(Color.rgb(235, 225, 255));
+        greetingCard.addView(greeting);
+
+        TextView name = new TextView(this);
+        name.setText(studentName + " 👋");
+        name.setTextSize(25);
+        name.setTextColor(Color.WHITE);
+        name.setTypeface(null, Typeface.BOLD);
+        name.setPadding(0, dp(5), 0, dp(5));
+        greetingCard.addView(name);
+
         TextView welcome = new TextView(this);
-        welcome.setText("Welcome, Student!");
-        welcome.setTextSize(17);
-        welcome.setTextColor(mutedText);
-        welcome.setPadding(0, dp(8), 0, dp(25));
+        welcome.setText("Welcome back! Ready to learn something new today?");
+        welcome.setTextSize(13);
+        welcome.setTextColor(Color.WHITE);
+        greetingCard.addView(welcome);
 
-        mainLayout.addView(welcome);
+        TextView currentDate = new TextView(this);
+        currentDate.setText(new SimpleDateFormat(
+                "EEEE, dd MMMM yyyy",
+                Locale.getDefault()
+        ).format(new Date()));
 
-        // Section heading
+        currentDate.setTextSize(12);
+        currentDate.setTextColor(Color.rgb(235, 225, 255));
+        currentDate.setPadding(0, dp(14), 0, 0);
+        greetingCard.addView(currentDate);
+
+        mainLayout.addView(greetingCard);
+
+        // Upcoming events heading
+        LinearLayout eventHeadingRow = new LinearLayout(this);
+        eventHeadingRow.setOrientation(LinearLayout.HORIZONTAL);
+        eventHeadingRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView eventTitle = new TextView(this);
+        eventTitle.setText("Upcoming Events");
+        eventTitle.setTextSize(20);
+        eventTitle.setTextColor(darkText);
+        eventTitle.setTypeface(null, Typeface.BOLD);
+
+        eventHeadingRow.addView(eventTitle);
+
+        mainLayout.addView(eventHeadingRow);
+
+        TextView eventSubtitle = new TextView(this);
+        eventSubtitle.setText("Don't miss what's happening at your college");
+        eventSubtitle.setTextSize(12);
+        eventSubtitle.setTextColor(mutedText);
+        eventSubtitle.setPadding(0, dp(4), 0, dp(12));
+        mainLayout.addView(eventSubtitle);
+
+        eventsContainer = new LinearLayout(this);
+        eventsContainer.setOrientation(LinearLayout.VERTICAL);
+        mainLayout.addView(eventsContainer);
+
+        loadUpcomingEvents();
+
+        // Dashboard cards heading
         TextView sectionTitle = new TextView(this);
         sectionTitle.setText("Explore Your Dashboard");
-        sectionTitle.setTextSize(19);
+        sectionTitle.setTextSize(20);
         sectionTitle.setTextColor(darkText);
         sectionTitle.setTypeface(null, Typeface.BOLD);
-        sectionTitle.setPadding(0, 0, 0, dp(15));
+        sectionTitle.setPadding(0, dp(23), 0, dp(15));
 
         mainLayout.addView(sectionTitle);
 
@@ -221,7 +361,6 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         mainLayout.addView(row3);
 
-        // Logout button
         Button btnLogout = new Button(this);
         btnLogout.setText("Logout");
         btnLogout.setAllCaps(false);
@@ -233,7 +372,6 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 );
 
         logoutParams.setMargins(0, dp(25), 0, dp(10));
-
         mainLayout.addView(btnLogout, logoutParams);
 
         btnLogout.setOnClickListener(v -> logout());
@@ -242,25 +380,199 @@ public class StudentDashboardActivity extends AppCompatActivity {
         contentContainer.addView(scrollView);
     }
 
-    // CREATE CARD ROW
-    private LinearLayout createCardRow() {
+    private void loadUpcomingEvents() {
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        if (eventsContainer == null) {
+            return;
+        }
 
-        LinearLayout.LayoutParams rowParams =
+        eventsContainer.removeAllViews();
+
+        db.collection("events")
+                .whereEqualTo("isActive", true)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+
+                    List<EventItem> eventList = new ArrayList<>();
+
+                    Date now = new Date();
+
+                    for (QueryDocumentSnapshot document : snapshot) {
+
+                        Timestamp timestamp =
+                                document.getTimestamp("eventDate");
+
+                        if (timestamp == null) {
+                            continue;
+                        }
+
+                        Date eventDate = timestamp.toDate();
+
+                        if (!eventDate.after(now)) {
+                            continue;
+                        }
+
+                        String title = document.getString("title");
+                        String description = document.getString("description");
+                        String venue = document.getString("venue");
+
+                        eventList.add(new EventItem(
+                                document.getId(),
+                                title == null ? "College Event" : title,
+                                description == null ? "" : description,
+                                venue == null ? "" : venue,
+                                eventDate
+                        ));
+                    }
+
+                    Collections.sort(eventList,
+                            Comparator.comparing(event -> event.date));
+
+                    if (eventList.isEmpty()) {
+                        showNoEvents();
+                        return;
+                    }
+
+                    for (EventItem event : eventList) {
+                        addStudentEventCard(event);
+                    }
+                })
+                .addOnFailureListener(e -> showEventsError());
+    }
+
+    private void showNoEvents() {
+
+        TextView empty = new TextView(this);
+        empty.setText("🎉  No upcoming events right now.\nCheck back later for new updates!");
+        empty.setTextSize(13);
+        empty.setTextColor(mutedText);
+        empty.setPadding(dp(16), dp(18), dp(16), dp(18));
+        empty.setBackground(rounded(Color.WHITE, 15));
+
+        eventsContainer.addView(empty);
+    }
+
+    private void showEventsError() {
+
+        TextView error = new TextView(this);
+        error.setText("Unable to load events. Please try again later.");
+        error.setTextSize(13);
+        error.setTextColor(mutedText);
+        error.setPadding(dp(12), dp(15), dp(12), dp(15));
+        eventsContainer.addView(error);
+    }
+
+    private void addStudentEventCard(EventItem event) {
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setPadding(dp(13), dp(14), dp(13), dp(14));
+        card.setBackground(rounded(Color.WHITE, 16));
+        card.setElevation(dp(2));
+
+        LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                 );
 
-        rowParams.setMargins(0, 0, 0, dp(14));
-        row.setLayoutParams(rowParams);
+        params.setMargins(0, 0, 0, dp(12));
+        card.setLayoutParams(params);
+
+        // Date block
+        LinearLayout dateBlock = new LinearLayout(this);
+        dateBlock.setOrientation(LinearLayout.VERTICAL);
+        dateBlock.setGravity(Gravity.CENTER);
+        dateBlock.setPadding(dp(10), dp(10), dp(10), dp(10));
+        dateBlock.setBackground(rounded(
+                Color.rgb(240, 233, 252), 12
+        ));
+
+        SimpleDateFormat dayFormat =
+                new SimpleDateFormat("dd", Locale.getDefault());
+
+        SimpleDateFormat monthFormat =
+                new SimpleDateFormat("MMM", Locale.getDefault());
+
+        TextView day = new TextView(this);
+        day.setText(dayFormat.format(event.date));
+        day.setTextSize(23);
+        day.setTextColor(purple);
+        day.setTypeface(null, Typeface.BOLD);
+        dateBlock.addView(day);
+
+        TextView month = new TextView(this);
+        month.setText(monthFormat.format(event.date).toUpperCase(Locale.getDefault()));
+        month.setTextSize(11);
+        month.setTextColor(purple);
+        month.setTypeface(null, Typeface.BOLD);
+        dateBlock.addView(month);
+
+        card.addView(dateBlock);
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setPadding(dp(13), 0, 0, 0);
+
+        TextView title = new TextView(this);
+        title.setText(event.title);
+        title.setTextSize(15);
+        title.setTextColor(darkText);
+        title.setTypeface(null, Typeface.BOLD);
+        details.addView(title);
+
+        TextView description = new TextView(this);
+        description.setText(event.description);
+        description.setTextSize(12);
+        description.setTextColor(mutedText);
+        description.setMaxLines(2);
+        description.setPadding(0, dp(4), 0, dp(5));
+        details.addView(description);
+
+        SimpleDateFormat timeFormat =
+                new SimpleDateFormat("hh:mm a", Locale.getDefault());
+
+        TextView venue = new TextView(this);
+        venue.setText("📍 " + event.venue);
+        venue.setTextSize(11);
+        venue.setTextColor(mutedText);
+        details.addView(venue);
+
+        TextView time = new TextView(this);
+        time.setText("🕒 " + timeFormat.format(event.date));
+        time.setTextSize(11);
+        time.setTextColor(purple);
+        time.setTypeface(null, Typeface.BOLD);
+        time.setPadding(0, dp(5), 0, 0);
+        details.addView(time);
+
+        card.addView(details,
+                new LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1
+                ));
+
+        eventsContainer.addView(card);
+    }
+
+    private LinearLayout createCardRow() {
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        params.setMargins(0, 0, 0, dp(14));
+        row.setLayoutParams(params);
 
         return row;
     }
 
-    // CARD LAYOUT PARAMETERS
     private LinearLayout.LayoutParams createCardParams() {
 
         LinearLayout.LayoutParams params =
@@ -271,11 +583,9 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 );
 
         params.setMargins(dp(5), 0, dp(5), 0);
-
         return params;
     }
 
-    // CREATE DASHBOARD CARD
     private LinearLayout createDashboardCard(
             String icon,
             String heading,
@@ -288,39 +598,28 @@ public class StudentDashboardActivity extends AppCompatActivity {
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(14), dp(12), dp(10), dp(12));
 
-        GradientDrawable cardBackground = new GradientDrawable();
-        cardBackground.setColor(Color.WHITE);
-        cardBackground.setCornerRadius(dp(16));
-        cardBackground.setStroke(dp(1), Color.rgb(235, 229, 245));
-
-        card.setBackground(cardBackground);
+        card.setBackground(rounded(Color.WHITE, 16));
         card.setElevation(dp(3));
         card.setClickable(true);
         card.setFocusable(true);
 
-        // Icon
         TextView iconView = new TextView(this);
         iconView.setText(icon);
         iconView.setTextSize(30);
-
         card.addView(iconView);
 
-        // Card title
         TextView titleView = new TextView(this);
         titleView.setText(heading);
         titleView.setTextSize(15);
         titleView.setTextColor(darkText);
         titleView.setTypeface(null, Typeface.BOLD);
         titleView.setPadding(0, dp(8), 0, dp(4));
-
         card.addView(titleView);
 
-        // Description
         TextView descriptionView = new TextView(this);
         descriptionView.setText(description);
         descriptionView.setTextSize(11);
         descriptionView.setTextColor(mutedText);
-
         card.addView(descriptionView);
 
         card.setOnClickListener(v -> action.run());
@@ -328,17 +627,14 @@ public class StudentDashboardActivity extends AppCompatActivity {
         return card;
     }
 
-    // COURSES SCREEN
     private void showCourses() {
         showFeature("Courses");
     }
 
-    // NOTIFICATIONS SCREEN
     private void showNotifications() {
         showFeature("Notifications");
     }
 
-    // FEATURE PLACEHOLDER SCREEN
     private void showFeature(String featureName) {
 
         isHomeScreen = false;
@@ -369,7 +665,6 @@ public class StudentDashboardActivity extends AppCompatActivity {
         contentContainer.addView(layout);
     }
 
-    // OPEN PROFILE
     private void openProfile() {
 
         Intent intent = new Intent(
@@ -380,7 +675,6 @@ public class StudentDashboardActivity extends AppCompatActivity {
         startActivity(intent);
     }
 
-    // ADD BOTTOM NAVIGATION ITEM
     private void addNavItem(
             String icon,
             String label,
@@ -415,11 +709,9 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 );
 
         bottomNavigation.addView(item, params);
-
         item.setOnClickListener(v -> action.run());
     }
 
-    // LOGOUT
     private void logout() {
 
         FirebaseAuth.getInstance().signOut();
@@ -438,9 +730,15 @@ public class StudentDashboardActivity extends AppCompatActivity {
         finish();
     }
 
-    // DP TO PIXELS
-    private int dp(int value) {
+    private GradientDrawable rounded(int color, int radius) {
 
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+
+    private int dp(int value) {
         return (int) (value * getResources()
                 .getDisplayMetrics().density);
     }
