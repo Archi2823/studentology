@@ -54,7 +54,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         main.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Manage your students, events and dashboard.");
+        subtitle.setText("Manage your students, events, books and dashboard.");
         subtitle.setTextSize(14);
         subtitle.setTextColor(mutedText);
         subtitle.setPadding(0, 0, 0, dp(25));
@@ -85,6 +85,16 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 () -> startActivity(new Intent(
                         AdminDashboardActivity.this,
                         ManageEventsActivity.class
+                ))
+        ));
+
+        main.addView(createOption(
+                "📚",
+                "Manage Books",
+                "Add, edit and delete library books",
+                () -> startActivity(new Intent(
+                        AdminDashboardActivity.this,
+                        ManageBooksActivity.class
                 ))
         ));
 
