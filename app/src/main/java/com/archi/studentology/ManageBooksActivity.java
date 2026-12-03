@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -53,6 +54,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         main.setOrientation(LinearLayout.VERTICAL);
         main.setPadding(dp(20), dp(30), dp(20), dp(25));
 
+        // APP NAME
         TextView heading = new TextView(this);
         heading.setText("STUDENTOLOGY");
         heading.setTextSize(13);
@@ -61,6 +63,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         heading.setTypeface(null, Typeface.BOLD);
         main.addView(heading);
 
+        // TITLE
         TextView title = new TextView(this);
         title.setText("Manage Books");
         title.setTextSize(26);
@@ -69,6 +72,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         title.setPadding(0, dp(12), 0, dp(5));
         main.addView(title);
 
+        // SUBTITLE
         TextView subtitle = new TextView(this);
         subtitle.setText("Add and manage books in your college library.");
         subtitle.setTextSize(13);
@@ -76,6 +80,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         subtitle.setPadding(0, 0, 0, dp(20));
         main.addView(subtitle);
 
+        // ADD BOOK BUTTON
         TextView addButton = new TextView(this);
         addButton.setText("+  Add New Book");
         addButton.setTextSize(15);
@@ -85,13 +90,18 @@ public class ManageBooksActivity extends AppCompatActivity {
         addButton.setPadding(dp(15), dp(15), dp(15), dp(15));
         addButton.setBackground(rounded(purple, 14));
 
-        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+        LinearLayout.LayoutParams addParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(52)
+                );
+
         addParams.setMargins(0, 0, 0, dp(22));
         main.addView(addButton, addParams);
 
         addButton.setOnClickListener(v -> showBookDialog(null, null));
 
+        // BOOK LIST TITLE
         TextView listTitle = new TextView(this);
         listTitle.setText("All Books");
         listTitle.setTextSize(19);
@@ -108,6 +118,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         setContentView(scrollView);
     }
 
+    // LOAD BOOKS
     private void loadBooks() {
 
         booksListener = db.collection("books")
@@ -115,21 +126,29 @@ public class ManageBooksActivity extends AppCompatActivity {
                 .addSnapshotListener((snapshot, error) -> {
 
                     if (error != null) {
-                        Toast.makeText(this,
+                        Toast.makeText(
+                                this,
                                 "Unable to load books: " + error.getMessage(),
-                                Toast.LENGTH_LONG).show();
+                                Toast.LENGTH_LONG
+                        ).show();
                         return;
                     }
 
+                    if (snapshot == null) return;
+
                     booksContainer.removeAllViews();
 
-                    if (snapshot == null || snapshot.isEmpty()) {
+                    if (snapshot.isEmpty()) {
+
                         TextView empty = new TextView(this);
                         empty.setText("No books added yet.");
                         empty.setTextColor(mutedText);
                         empty.setTextSize(14);
-                        empty.setPadding(dp(15), dp(20), dp(15), dp(20));
+                        empty.setPadding(
+                                dp(15), dp(20), dp(15), dp(20)
+                        );
                         empty.setBackground(rounded(Color.WHITE, 14));
+
                         booksContainer.addView(empty);
                         return;
                     }
@@ -137,28 +156,51 @@ public class ManageBooksActivity extends AppCompatActivity {
                     for (QueryDocumentSnapshot document : snapshot) {
 
                         String id = document.getId();
+
                         String title = document.getString("title");
                         String author = document.getString("author");
                         String category = document.getString("category");
                         String description = document.getString("description");
+                        String status = document.getString("status");
+
+                        // INITIALIZE STATUS FOR OLD BOOKS
+                        if (status == null || status.trim().isEmpty()) {
+
+                            status = "available";
+
+                            db.collection("books")
+                                    .document(id)
+                                    .update("status", "available")
+                                    .addOnFailureListener(e ->
+                                            Toast.makeText(
+                                                    ManageBooksActivity.this,
+                                                    "Unable to initialize book status: "
+                                                            + e.getMessage(),
+                                                    Toast.LENGTH_LONG
+                                            ).show()
+                                    );
+                        }
 
                         addBookCard(
                                 id,
                                 title == null ? "Untitled Book" : title,
                                 author == null ? "" : author,
                                 category == null ? "" : category,
-                                description == null ? "" : description
+                                description == null ? "" : description,
+                                status
                         );
                     }
                 });
     }
 
+    // BOOK CARD
     private void addBookCard(
             String id,
             String title,
             String author,
             String category,
-            String description
+            String description,
+            String status
     ) {
 
         LinearLayout card = new LinearLayout(this);
@@ -167,13 +209,16 @@ public class ManageBooksActivity extends AppCompatActivity {
         card.setBackground(rounded(Color.WHITE, 16));
         card.setElevation(dp(2));
 
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
+        LinearLayout.LayoutParams cardParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
         cardParams.setMargins(0, 0, 0, dp(13));
         card.setLayoutParams(cardParams);
 
+        // BOOK TITLE
         TextView bookTitle = new TextView(this);
         bookTitle.setText("📘  " + title);
         bookTitle.setTextSize(17);
@@ -181,6 +226,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         bookTitle.setTypeface(null, Typeface.BOLD);
         card.addView(bookTitle);
 
+        // AUTHOR
         TextView authorText = new TextView(this);
         authorText.setText("Author: " + author);
         authorText.setTextSize(13);
@@ -188,6 +234,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         authorText.setPadding(0, dp(7), 0, dp(4));
         card.addView(authorText);
 
+        // CATEGORY
         TextView categoryText = new TextView(this);
         categoryText.setText("Category: " + category);
         categoryText.setTextSize(12);
@@ -195,22 +242,48 @@ public class ManageBooksActivity extends AppCompatActivity {
         categoryText.setTypeface(null, Typeface.BOLD);
         card.addView(categoryText);
 
+        // BOOK STATUS
+        TextView statusText = new TextView(this);
+
+        boolean isAvailable = "available".equalsIgnoreCase(status);
+
+        statusText.setText(
+                "Status: " + (isAvailable ? "Available" : "Borrowed")
+        );
+
+        statusText.setTextSize(12);
+        statusText.setTextColor(
+                isAvailable
+                        ? Color.rgb(35, 145, 85)
+                        : Color.rgb(210, 65, 75)
+        );
+        statusText.setTypeface(null, Typeface.BOLD);
+        statusText.setPadding(0, dp(8), 0, dp(4));
+        card.addView(statusText);
+
+        // DESCRIPTION
         if (!description.trim().isEmpty()) {
+
             TextView descriptionText = new TextView(this);
             descriptionText.setText(description);
             descriptionText.setTextSize(13);
             descriptionText.setTextColor(mutedText);
             descriptionText.setPadding(0, dp(7), 0, dp(5));
+
             card.addView(descriptionText);
         }
 
+        // ACTIONS
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.END);
         actions.setPadding(0, dp(12), 0, 0);
 
         TextView edit = createActionText("Edit", purple);
-        TextView delete = createActionText("Delete", Color.rgb(210, 65, 75));
+        TextView delete = createActionText(
+                "Delete",
+                Color.rgb(210, 65, 75)
+        );
 
         actions.addView(edit);
         actions.addView(delete);
@@ -218,7 +291,12 @@ public class ManageBooksActivity extends AppCompatActivity {
 
         edit.setOnClickListener(v -> showBookDialog(
                 id,
-                new String[]{title, author, category, description}
+                new String[]{
+                        title,
+                        author,
+                        category,
+                        description
+                }
         ));
 
         delete.setOnClickListener(v -> confirmDelete(id, title));
@@ -226,6 +304,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         booksContainer.addView(card);
     }
 
+    // ACTION TEXT
     private TextView createActionText(String text, int color) {
 
         TextView view = new TextView(this);
@@ -240,6 +319,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         return view;
     }
 
+    // ADD / EDIT BOOK DIALOG
     private void showBookDialog(String bookId, String[] existingData) {
 
         boolean isEdit = bookId != null;
@@ -251,7 +331,8 @@ public class ManageBooksActivity extends AppCompatActivity {
         EditText titleInput = createInput("Book title");
         EditText authorInput = createInput("Author name");
         EditText categoryInput = createInput("Category (e.g. Programming)");
-        EditText descriptionInput = createInput("Book description (optional)");
+        EditText descriptionInput =
+                createInput("Book description (optional)");
 
         descriptionInput.setMinLines(3);
         descriptionInput.setGravity(Gravity.TOP);
@@ -262,6 +343,7 @@ public class ManageBooksActivity extends AppCompatActivity {
         form.addView(descriptionInput);
 
         if (isEdit && existingData != null) {
+
             titleInput.setText(existingData[0]);
             authorInput.setText(existingData[1]);
             categoryInput.setText(existingData[2]);
@@ -282,104 +364,148 @@ public class ManageBooksActivity extends AppCompatActivity {
             String title = titleInput.getText().toString().trim();
             String author = authorInput.getText().toString().trim();
             String category = categoryInput.getText().toString().trim();
-            String description = descriptionInput.getText().toString().trim();
+            String description =
+                    descriptionInput.getText().toString().trim();
 
             if (title.isEmpty() || author.isEmpty() || category.isEmpty()) {
-                Toast.makeText(this,
+
+                Toast.makeText(
+                        this,
                         "Please enter book title, author and category.",
-                        Toast.LENGTH_SHORT).show();
+                        Toast.LENGTH_SHORT
+                ).show();
+
                 return;
             }
 
             Map<String, Object> book = new HashMap<>();
+
             book.put("title", title);
             book.put("author", author);
             book.put("category", category);
             book.put("description", description);
-            book.put("updatedAt",
-                    com.google.firebase.firestore.FieldValue.serverTimestamp());
+            book.put("updatedAt", FieldValue.serverTimestamp());
 
             if (isEdit) {
 
-                db.collection("books").document(bookId)
+                // STATUS IS NOT CHANGED WHILE EDITING
+                db.collection("books")
+                        .document(bookId)
                         .update(book)
                         .addOnSuccessListener(unused -> {
-                            Toast.makeText(this, "Book updated successfully.",
-                                    Toast.LENGTH_SHORT).show();
+
+                            Toast.makeText(
+                                    this,
+                                    "Book updated successfully.",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+
                             dialog.dismiss();
                         })
-                        .addOnFailureListener(e -> Toast.makeText(this,
+                        .addOnFailureListener(e -> Toast.makeText(
+                                this,
                                 "Update failed: " + e.getMessage(),
-                                Toast.LENGTH_LONG).show());
+                                Toast.LENGTH_LONG
+                        ).show());
 
             } else {
 
+                // NEW BOOK DEFAULT STATUS
+                book.put("status", "available");
+
                 book.put("createdAt",
-                        com.google.firebase.firestore.FieldValue.serverTimestamp());
+                        FieldValue.serverTimestamp());
 
                 db.collection("books")
                         .add(book)
                         .addOnSuccessListener(reference -> {
-                            Toast.makeText(this, "Book added successfully.",
-                                    Toast.LENGTH_SHORT).show();
+
+                            Toast.makeText(
+                                    this,
+                                    "Book added successfully. Status: Available",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+
                             dialog.dismiss();
                         })
-                        .addOnFailureListener(e -> Toast.makeText(this,
+                        .addOnFailureListener(e -> Toast.makeText(
+                                this,
                                 "Save failed: " + e.getMessage(),
-                                Toast.LENGTH_LONG).show());
+                                Toast.LENGTH_LONG
+                        ).show());
             }
         }));
 
         dialog.show();
     }
 
+    // INPUT FIELD
     private EditText createInput(String hint) {
 
         EditText input = new EditText(this);
         input.setHint(hint);
         input.setTextSize(14);
-        input.setSingleLine(hint.contains("optional") ? false : true);
+        input.setSingleLine(!hint.contains("optional"));
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
         params.setMargins(0, dp(5), 0, dp(5));
         input.setLayoutParams(params);
 
         return input;
     }
 
+    // DELETE CONFIRMATION
     private void confirmDelete(String id, String title) {
 
         new AlertDialog.Builder(this)
                 .setTitle("Delete Book")
-                .setMessage("Are you sure you want to delete \"" + title + "\"?")
+                .setMessage(
+                        "Are you sure you want to delete \"" + title + "\"?"
+                )
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", (dialog, which) ->
-                        db.collection("books").document(id)
+
+                        db.collection("books")
+                                .document(id)
                                 .delete()
                                 .addOnSuccessListener(unused ->
-                                        Toast.makeText(this,
+                                        Toast.makeText(
+                                                this,
                                                 "Book deleted successfully.",
-                                                Toast.LENGTH_SHORT).show())
+                                                Toast.LENGTH_SHORT
+                                        ).show()
+                                )
                                 .addOnFailureListener(e ->
-                                        Toast.makeText(this,
+                                        Toast.makeText(
+                                                this,
                                                 "Delete failed: " + e.getMessage(),
-                                                Toast.LENGTH_LONG).show()))
+                                                Toast.LENGTH_LONG
+                                        ).show()
+                                )
+                )
                 .show();
     }
 
+    // ROUNDED BACKGROUND
     private GradientDrawable rounded(int color, int radius) {
+
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(radius));
+
         return drawable;
     }
 
     private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density);
+
+        return (int) (value * getResources()
+                .getDisplayMetrics().density);
     }
 
     @Override

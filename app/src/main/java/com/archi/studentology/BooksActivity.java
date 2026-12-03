@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -20,12 +21,16 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,6 +39,7 @@ import java.util.TreeSet;
 public class BooksActivity extends AppCompatActivity {
 
     private FirebaseFirestore db;
+    private FirebaseAuth auth;
     private ListenerRegistration booksListener;
 
     private LinearLayout booksContainer;
@@ -47,6 +53,8 @@ public class BooksActivity extends AppCompatActivity {
     private final int background = Color.rgb(245, 243, 250);
     private final int darkText = Color.rgb(55, 45, 70);
     private final int mutedText = Color.rgb(125, 120, 135);
+    private final int green = Color.rgb(35, 145, 95);
+    private final int red = Color.rgb(190, 65, 65);
 
     private final List<Book> allBooks = new ArrayList<>();
     private final List<String> categories = new ArrayList<>();
@@ -55,16 +63,22 @@ public class BooksActivity extends AppCompatActivity {
 
     private static class Book {
 
+        String id;
         String title;
         String author;
         String category;
         String description;
+        String status;
 
-        Book(String title, String author, String category, String description) {
+        Book(String id, String title, String author,
+             String category, String description, String status) {
+
+            this.id = id;
             this.title = title;
             this.author = author;
             this.category = category;
             this.description = description;
+            this.status = status;
         }
     }
 
@@ -73,6 +87,7 @@ public class BooksActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         db = FirebaseFirestore.getInstance();
+        auth = FirebaseAuth.getInstance();
 
         buildScreen();
         loadBooks();
@@ -105,7 +120,7 @@ public class BooksActivity extends AppCompatActivity {
         main.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Explore books available in your college library.");
+        subtitle.setText("Explore and borrow books from your college library.");
         subtitle.setTextSize(13);
         subtitle.setTextColor(mutedText);
         subtitle.setPadding(0, 0, 0, dp(18));
@@ -266,6 +281,7 @@ public class BooksActivity extends AppCompatActivity {
                             String author = document.getString("author");
                             String category = document.getString("category");
                             String description = document.getString("description");
+                            String status = document.getString("status");
 
                             if (title == null || title.trim().isEmpty()) {
                                 title = "Untitled Book";
@@ -283,11 +299,19 @@ public class BooksActivity extends AppCompatActivity {
                                 description = "";
                             }
 
+                            // Existing books without status are treated
+                            // as available in the display.
+                            if (status == null || status.trim().isEmpty()) {
+                                status = "available";
+                            }
+
                             allBooks.add(new Book(
+                                    document.getId(),
                                     title.trim(),
                                     author.trim(),
                                     category.trim(),
-                                    description.trim()
+                                    description.trim(),
+                                    status.trim()
                             ));
 
                             uniqueCategories.add(category.trim());
@@ -299,7 +323,7 @@ public class BooksActivity extends AppCompatActivity {
                 });
     }
 
-    // UPDATE CATEGORY SPINNER WITHOUT LOSING SELECTION
+    // UPDATE CATEGORY SPINNER
     private void updateCategorySpinner(TreeSet<String> uniqueCategories) {
 
         String previousSelection = selectedCategory;
@@ -392,7 +416,7 @@ public class BooksActivity extends AppCompatActivity {
         }
     }
 
-    // BOOK CARD DESIGN
+    // BOOK CARD
     private void addBookCard(Book book) {
 
         LinearLayout card = new LinearLayout(this);
@@ -415,7 +439,6 @@ public class BooksActivity extends AppCompatActivity {
         title.setTextSize(17);
         title.setTextColor(darkText);
         title.setTypeface(null, Typeface.BOLD);
-
         card.addView(title);
 
         TextView author = new TextView(this);
@@ -423,7 +446,6 @@ public class BooksActivity extends AppCompatActivity {
         author.setTextSize(13);
         author.setTextColor(mutedText);
         author.setPadding(0, dp(8), 0, dp(5));
-
         card.addView(author);
 
         TextView category = new TextView(this);
@@ -435,7 +457,6 @@ public class BooksActivity extends AppCompatActivity {
         category.setBackground(
                 rounded(Color.rgb(241, 235, 252), 9)
         );
-
         card.addView(category);
 
         if (!book.description.trim().isEmpty()) {
@@ -449,7 +470,195 @@ public class BooksActivity extends AppCompatActivity {
             card.addView(description);
         }
 
+        // BOOK STATUS
+        TextView status = new TextView(this);
+        status.setTextSize(12);
+        status.setTypeface(null, Typeface.BOLD);
+        status.setPadding(0, dp(12), 0, dp(8));
+
+        if (book.status.equalsIgnoreCase("borrowed")) {
+
+            status.setText("● Currently Borrowed");
+            status.setTextColor(red);
+
+        } else {
+
+            status.setText("● Available");
+            status.setTextColor(green);
+        }
+
+        card.addView(status);
+
+        // BORROW BUTTON
+        Button borrowButton = new Button(this);
+        borrowButton.setAllCaps(false);
+        borrowButton.setTextSize(13);
+
+        if (book.status.equalsIgnoreCase("borrowed")) {
+
+            borrowButton.setText("Currently Unavailable");
+            borrowButton.setEnabled(false);
+            borrowButton.setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(
+                            Color.LTGRAY
+                    )
+            );
+
+        } else {
+
+            borrowButton.setText("Borrow Book");
+            borrowButton.setEnabled(true);
+            borrowButton.setTextColor(Color.WHITE);
+            borrowButton.setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(purple)
+            );
+
+            borrowButton.setOnClickListener(v -> requestBorrow(book));
+        }
+
+        LinearLayout.LayoutParams buttonParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(48)
+                );
+
+        buttonParams.setMargins(0, dp(10), 0, 0);
+        card.addView(borrowButton, buttonParams);
+
         booksContainer.addView(card);
+    }
+
+    // STUDENT BORROW REQUEST
+    private void requestBorrow(Book book) {
+
+        FirebaseUser currentUser = auth.getCurrentUser();
+
+        if (currentUser == null) {
+            Toast.makeText(
+                    this,
+                    "Please login first.",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        if (!book.status.equalsIgnoreCase("available")) {
+            Toast.makeText(
+                    this,
+                    "This book is not available.",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        String uid = currentUser.getUid();
+
+        // Check existing active request for this student and book
+        db.collection("bookRequests")
+                .whereEqualTo("studentId", uid)
+                .whereEqualTo("bookId", book.id)
+                .get()
+                .addOnSuccessListener(querySnapshot -> {
+
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    boolean alreadyRequested = false;
+
+                    for (QueryDocumentSnapshot document : querySnapshot) {
+
+                        String requestStatus = document.getString("status");
+
+                        if (requestStatus != null &&
+                                (requestStatus.equals("pending")
+                                        || requestStatus.equals("issued")
+                                        || requestStatus.equals("return_requested"))) {
+
+                            alreadyRequested = true;
+                            break;
+                        }
+                    }
+
+                    if (alreadyRequested) {
+
+                        Toast.makeText(
+                                this,
+                                "You already have an active request for this book.",
+                                Toast.LENGTH_LONG
+                        ).show();
+
+                        return;
+                    }
+
+                    createBorrowRequest(book, uid);
+                })
+                .addOnFailureListener(e -> {
+
+                    Toast.makeText(
+                            this,
+                            "Unable to check requests: " + e.getMessage(),
+                            Toast.LENGTH_LONG
+                    ).show();
+                });
+    }
+
+    // CREATE REQUEST DOCUMENT
+    private void createBorrowRequest(Book book, String uid) {
+
+        db.collection("users")
+                .document(uid)
+                .get()
+                .addOnSuccessListener(userDocument -> {
+
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    String studentName = userDocument.getString("name");
+
+                    if (studentName == null || studentName.trim().isEmpty()) {
+                        studentName = "Student";
+                    }
+
+                    Map<String, Object> request = new HashMap<>();
+
+                    request.put("bookId", book.id);
+                    request.put("bookTitle", book.title);
+                    request.put("studentId", uid);
+                    request.put("studentName", studentName);
+                    request.put("requestType", "borrow");
+                    request.put("status", "pending");
+                    request.put("requestedAt", FieldValue.serverTimestamp());
+
+                    db.collection("bookRequests")
+                            .add(request)
+                            .addOnSuccessListener(documentReference -> {
+
+                                Toast.makeText(
+                                        this,
+                                        "Borrow request submitted successfully!",
+                                        Toast.LENGTH_LONG
+                                ).show();
+
+                            })
+                            .addOnFailureListener(e -> {
+
+                                Toast.makeText(
+                                        this,
+                                        "Request failed: " + e.getMessage(),
+                                        Toast.LENGTH_LONG
+                                ).show();
+                            });
+                })
+                .addOnFailureListener(e -> {
+
+                    Toast.makeText(
+                            this,
+                            "Unable to load student profile: " + e.getMessage(),
+                            Toast.LENGTH_LONG
+                    ).show();
+                });
     }
 
     // ROUNDED BACKGROUND
@@ -464,6 +673,7 @@ public class BooksActivity extends AppCompatActivity {
 
     // DP CONVERSION
     private int dp(int value) {
+
         return (int) (value *
                 getResources().getDisplayMetrics().density);
     }

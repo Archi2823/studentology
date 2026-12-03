@@ -52,6 +52,14 @@
             android:exported="false" />
 
         <activity
+            android:name=".ManageBookRequestsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".MyborrowedBooksActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".MyProfileActivity"
             android:exported="false"
             android:theme="@style/Theme.Studentology"/>

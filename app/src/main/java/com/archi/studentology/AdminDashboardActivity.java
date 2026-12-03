@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -38,6 +39,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         main.setOrientation(LinearLayout.VERTICAL);
         main.setPadding(dp(22), dp(35), dp(22), dp(25));
 
+        // APP NAME
         TextView heading = new TextView(this);
         heading.setText("Studentology");
         heading.setTextSize(15);
@@ -45,6 +47,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         heading.setTypeface(null, Typeface.BOLD);
         main.addView(heading);
 
+        // DASHBOARD TITLE
         TextView title = new TextView(this);
         title.setText("Admin Dashboard");
         title.setTextSize(28);
@@ -53,6 +56,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         title.setPadding(0, dp(18), 0, dp(5));
         main.addView(title);
 
+        // SUBTITLE
         TextView subtitle = new TextView(this);
         subtitle.setText("Manage your students, events, books and dashboard.");
         subtitle.setTextSize(14);
@@ -60,6 +64,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         subtitle.setPadding(0, 0, 0, dp(25));
         main.addView(subtitle);
 
+        // MANAGEMENT SECTION
         TextView section = new TextView(this);
         section.setText("Management");
         section.setTextSize(19);
@@ -68,6 +73,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         section.setPadding(0, 0, 0, dp(15));
         main.addView(section);
 
+        // MANAGE STUDENTS
         main.addView(createOption(
                 "👩‍🎓",
                 "Manage Students",
@@ -78,6 +84,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 ))
         ));
 
+        // MANAGE EVENTS
         main.addView(createOption(
                 "📅",
                 "Manage Events",
@@ -88,6 +95,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 ))
         ));
 
+        // MANAGE BOOKS
         main.addView(createOption(
                 "📚",
                 "Manage Books",
@@ -98,6 +106,18 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 ))
         ));
 
+        // MANAGE BOOK REQUESTS
+        main.addView(createOption(
+                "📖",
+                "Manage Book Requests",
+                "View borrowing requests, approve or reject requests and confirm book returns",
+                () -> startActivity(new Intent(
+                        AdminDashboardActivity.this,
+                        ManageBookRequestsActivity.class
+                ))
+        ));
+
+        // MANAGE DASHBOARD
         main.addView(createOption(
                 "⚙️",
                 "Manage Dashboard",
@@ -108,6 +128,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 ))
         ));
 
+        // LOGOUT BUTTON
         TextView logout = new TextView(this);
         logout.setText("Logout");
         logout.setTextColor(Color.WHITE);
@@ -126,10 +147,12 @@ public class AdminDashboardActivity extends AppCompatActivity {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         dp(52)
                 );
+
         logoutParams.setMargins(0, dp(25), 0, 0);
         main.addView(logout, logoutParams);
 
         logout.setOnClickListener(v -> {
+
             FirebaseAuth.getInstance().signOut();
 
             Intent intent = new Intent(
@@ -150,6 +173,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         setContentView(scrollView);
     }
 
+    // CREATE DASHBOARD OPTION CARD
     private LinearLayout createOption(
             String icon,
             String title,
@@ -165,6 +189,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
         bg.setColor(Color.WHITE);
         bg.setCornerRadius(dp(18));
         bg.setStroke(dp(1), Color.rgb(232, 225, 243));
+
         card.setBackground(bg);
         card.setElevation(dp(3));
 
@@ -173,14 +198,17 @@ public class AdminDashboardActivity extends AppCompatActivity {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                 );
+
         cardParams.setMargins(0, 0, 0, dp(16));
         card.setLayoutParams(cardParams);
 
+        // ICON
         TextView iconView = new TextView(this);
         iconView.setText(icon);
         iconView.setTextSize(30);
         card.addView(iconView);
 
+        // TITLE
         TextView titleView = new TextView(this);
         titleView.setText(title);
         titleView.setTextSize(18);
@@ -189,15 +217,28 @@ public class AdminDashboardActivity extends AppCompatActivity {
         titleView.setPadding(0, dp(10), 0, dp(5));
         card.addView(titleView);
 
+        // DESCRIPTION
         TextView descView = new TextView(this);
         descView.setText(description);
         descView.setTextSize(13);
         descView.setTextColor(mutedText);
         card.addView(descView);
 
+        // CLICK ACTION
         card.setClickable(true);
         card.setFocusable(true);
-        card.setOnClickListener(v -> action.run());
+
+        card.setOnClickListener(v -> {
+            try {
+                action.run();
+            } catch (Exception e) {
+                Toast.makeText(
+                        AdminDashboardActivity.this,
+                        "Unable to open this section: " + e.getMessage(),
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+        });
 
         return card;
     }

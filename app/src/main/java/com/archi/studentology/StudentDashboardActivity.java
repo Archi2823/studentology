@@ -1,5 +1,4 @@
-
-package com.archi.studentology;
+ package com.archi.studentology;
 
 import android.content.Intent;
 import android.graphics.Color;
@@ -63,6 +62,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
                     "courses",
                     "studyMaterial",
                     "books",
+                    "myBorrowedBooks",
                     "assignments",
                     "examinations",
                     "timetable",
@@ -74,6 +74,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
             "courses",
             "studyMaterial",
             "books",
+            "myBorrowedBooks",
             "assignments",
             "examinations",
             "timetable",
@@ -441,7 +442,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
             eventsContainer = null;
         }
 
-             TextView sectionTitle = new TextView(this);
+        TextView sectionTitle = new TextView(this);
         sectionTitle.setText("Explore Your Dashboard");
         sectionTitle.setTextSize(20);
         sectionTitle.setTextColor(darkText);
@@ -450,7 +451,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
         mainLayout.addView(sectionTitle);
 
-            Map<String, LinearLayout> cardViews = new HashMap<>();
+        Map<String, LinearLayout> cardViews = new HashMap<>();
 
         cardViews.put("courses", createDashboardCard(
                 "📚",
@@ -472,6 +473,14 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 "Books Library",
                 "Explore books by author and category",
                 this::openBooks
+        ));
+
+        // MY BORROWED BOOKS CARD
+        cardViews.put("myBorrowedBooks", createDashboardCard(
+                "📕",
+                "My Borrowed Books",
+                "View issued books and request returns",
+                this::openMyBorrowedBooks
         ));
 
         cardViews.put("assignments", createDashboardCard(
@@ -502,7 +511,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
                 () -> showFeature("Results")
         ));
 
-          LinearLayout currentRow = null;
+        LinearLayout currentRow = null;
         int cardsInCurrentRow = 0;
         int visibleCardCount = 0;
 
@@ -532,7 +541,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
             visibleCardCount++;
         }
 
-          if (visibleCardCount == 0) {
+        if (visibleCardCount == 0) {
 
             TextView emptyDashboard = new TextView(this);
             emptyDashboard.setText(
@@ -575,6 +584,17 @@ public class StudentDashboardActivity extends AppCompatActivity {
         Intent intent = new Intent(
                 StudentDashboardActivity.this,
                 BooksActivity.class
+        );
+
+        startActivity(intent);
+    }
+
+
+    private void openMyBorrowedBooks() {
+
+        Intent intent = new Intent(
+                StudentDashboardActivity.this,
+                MyborrowedBooksActivity.class
         );
 
         startActivity(intent);
