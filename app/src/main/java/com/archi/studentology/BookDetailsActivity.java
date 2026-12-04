@@ -798,7 +798,6 @@ public class BookDetailsActivity extends AppCompatActivity {
                         toast("Unable to check requests: " + e.getMessage())
                 );
     }
-
     private void createBorrowRequest(String uid) {
 
         db.collection("users")
