@@ -1,4 +1,3 @@
-
 package com.archi.studentology;
 
 import android.graphics.Color;
@@ -489,6 +488,24 @@ public class BooksActivity extends AppCompatActivity {
 
         card.addView(status);
 
+        // DETAILS AND RATINGS BUTTON
+        // This makes the details/rating screen clearly accessible to students.
+        Button detailsButton = new Button(this);
+        detailsButton.setText("View Details & Ratings");
+        detailsButton.setAllCaps(false);
+        detailsButton.setTextSize(13);
+        detailsButton.setTextColor(purple);
+        detailsButton.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(Color.rgb(241, 235, 252))
+        );
+        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(46)
+        );
+        detailsParams.setMargins(0, dp(10), 0, 0);
+        card.addView(detailsButton, detailsParams);
+        detailsButton.setOnClickListener(v -> openBookDetails(book));
+
         // BORROW BUTTON
         Button borrowButton = new Button(this);
         borrowButton.setAllCaps(false);
@@ -525,7 +542,18 @@ public class BooksActivity extends AppCompatActivity {
         buttonParams.setMargins(0, dp(10), 0, 0);
         card.addView(borrowButton, buttonParams);
 
+        // The card itself can also be tapped to open book details.
+        card.setOnClickListener(v -> openBookDetails(book));
+
         booksContainer.addView(card);
+    }
+
+    // OPEN BOOK DETAILS, DESCRIPTION, RATINGS AND REVIEWS
+    private void openBookDetails(Book book) {
+        android.content.Intent intent =
+                new android.content.Intent(BooksActivity.this, BookDetailsActivity.class);
+        intent.putExtra("bookId", book.id);
+        startActivity(intent);
     }
 
     // STUDENT BORROW REQUEST

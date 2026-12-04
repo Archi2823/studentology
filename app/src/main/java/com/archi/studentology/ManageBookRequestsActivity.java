@@ -1,4 +1,3 @@
-
 package com.archi.studentology;
 
 import android.graphics.Color;
@@ -25,7 +24,7 @@ import com.google.firebase.Timestamp;
 
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,9 +33,7 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
 
     private FirebaseFirestore db;
     private FirebaseAuth auth;
-
     private ListenerRegistration requestsListener;
-
     private LinearLayout requestsContainer;
     private TextView summaryText;
 
@@ -49,32 +46,16 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
     private final int orange = Color.rgb(210, 135, 35);
 
     private boolean isAdmin = false;
-
     private final List<BookRequest> allRequests = new ArrayList<>();
 
     private static class BookRequest {
+        String requestId, bookId, bookTitle, studentId, studentName;
+        String status, requestType;
+        Timestamp requestedAt, dueDate;
 
-        String requestId;
-        String bookId;
-        String bookTitle;
-        String studentId;
-        String studentName;
-        String status;
-        String requestType;
-        Timestamp requestedAt;
-        Timestamp dueDate;
-
-        BookRequest(
-                String requestId,
-                String bookId,
-                String bookTitle,
-                String studentId,
-                String studentName,
-                String status,
-                String requestType,
-                Timestamp requestedAt,
-                Timestamp dueDate
-        ) {
+        BookRequest(String requestId, String bookId, String bookTitle,
+                    String studentId, String studentName, String status,
+                    String requestType, Timestamp requestedAt, Timestamp dueDate) {
             this.requestId = requestId;
             this.bookId = bookId;
             this.bookTitle = bookTitle;
@@ -90,16 +71,13 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         db = FirebaseFirestore.getInstance();
         auth = FirebaseAuth.getInstance();
-
         buildScreen();
         checkAdmin();
     }
 
     private void buildScreen() {
-
         ScrollView scrollView = new ScrollView(this);
         scrollView.setFillViewport(true);
         scrollView.setBackgroundColor(background);
@@ -139,12 +117,9 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
         summaryText.setPadding(dp(15), dp(14), dp(15), dp(14));
         summaryText.setBackground(rounded(Color.WHITE, 13));
 
-        LinearLayout.LayoutParams summaryParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
+        LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
         summaryParams.setMargins(0, 0, 0, dp(18));
         main.addView(summaryText, summaryParams);
 
@@ -156,9 +131,7 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
         setContentView(scrollView);
     }
 
-    // VERIFY ADMIN
     private void checkAdmin() {
-
         if (auth.getCurrentUser() == null) {
             Toast.makeText(this, "Please login first.", Toast.LENGTH_LONG).show();
             finish();
@@ -166,26 +139,14 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
         }
 
         String uid = auth.getCurrentUser().getUid();
-
-        db.collection("users")
-                .document(uid)
-                .get()
+        db.collection("users").document(uid).get()
                 .addOnSuccessListener(document -> {
-
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
+                    if (isFinishing() || isDestroyed()) return;
 
                     String role = document.getString("role");
-
                     if (!document.exists() || !"admin".equals(role)) {
-
-                        Toast.makeText(
-                                this,
-                                "Admin access required.",
-                                Toast.LENGTH_LONG
-                        ).show();
-
+                        Toast.makeText(this, "Admin access required.",
+                                Toast.LENGTH_LONG).show();
                         finish();
                         return;
                     }
@@ -194,42 +155,26 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
                     loadRequests();
                 })
                 .addOnFailureListener(e -> {
-
-                    Toast.makeText(
-                            this,
-                            "Unable to verify admin: " + e.getMessage(),
-                            Toast.LENGTH_LONG
-                    ).show();
-
+                    Toast.makeText(this, "Unable to verify admin: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
                     finish();
                 });
     }
 
-    // LOAD ALL REQUESTS
     private void loadRequests() {
-
         requestsListener = db.collection("bookRequests")
                 .addSnapshotListener((snapshot, error) -> {
-
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
+                    if (isFinishing() || isDestroyed()) return;
 
                     if (error != null) {
-                        Toast.makeText(
-                                this,
-                                "Unable to load requests: " + error.getMessage(),
-                                Toast.LENGTH_LONG
-                        ).show();
+                        Toast.makeText(this, "Unable to load requests: " + error.getMessage(),
+                                Toast.LENGTH_LONG).show();
                         return;
                     }
 
                     allRequests.clear();
-
                     if (snapshot != null) {
-
                         for (QueryDocumentSnapshot document : snapshot) {
-
                             String bookId = document.getString("bookId");
                             String bookTitle = document.getString("bookTitle");
                             String studentId = document.getString("studentId");
@@ -237,78 +182,54 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
                             String status = document.getString("status");
                             String requestType = document.getString("requestType");
 
-                            if (bookId == null) bookId = "";
-                            if (bookTitle == null) bookTitle = "Unknown Book";
-                            if (studentId == null) studentId = "";
-                            if (studentName == null) studentName = "Unknown Student";
-                            if (status == null) status = "pending";
-                            if (requestType == null) requestType = "borrow";
-
                             allRequests.add(new BookRequest(
                                     document.getId(),
-                                    bookId,
-                                    bookTitle,
-                                    studentId,
-                                    studentName,
-                                    status,
-                                    requestType,
+                                    bookId == null ? "" : bookId,
+                                    bookTitle == null ? "Unknown Book" : bookTitle,
+                                    studentId == null ? "" : studentId,
+                                    studentName == null ? "Unknown Student" : studentName,
+                                    status == null ? "pending" : status,
+                                    requestType == null ? "borrow" : requestType,
                                     document.getTimestamp("requestedAt"),
                                     document.getTimestamp("dueDate")
                             ));
                         }
                     }
-
                     displayRequests();
                 });
     }
 
-    // DISPLAY REQUESTS
     private void displayRequests() {
-
         requestsContainer.removeAllViews();
-
-        int pending = 0;
-        int issued = 0;
-        int returnRequested = 0;
+        int pending = 0, issued = 0, returnRequested = 0;
 
         for (BookRequest request : allRequests) {
-
-            if (request.status.equals("pending")) pending++;
-            if (request.status.equals("issued")) issued++;
-            if (request.status.equals("return_requested")) returnRequested++;
+            if ("pending".equals(request.status)) pending++;
+            if ("issued".equals(request.status)) issued++;
+            if ("return_requested".equals(request.status)) returnRequested++;
         }
 
-        summaryText.setText(
-                "Pending: " + pending
-                        + "     Issued: " + issued
-                        + "\nReturn Requests: " + returnRequested
-        );
+        summaryText.setText("Pending: " + pending + "     Issued: " + issued
+                + "\nReturn Requests: " + returnRequested);
 
         if (allRequests.isEmpty()) {
             showEmptyMessage("No book requests found.");
             return;
         }
 
-        for (BookRequest request : allRequests) {
-            addRequestCard(request);
-        }
+        for (BookRequest request : allRequests) addRequestCard(request);
     }
 
-    // REQUEST CARD
     private void addRequestCard(BookRequest request) {
-
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         card.setBackground(rounded(Color.WHITE, 16));
         card.setElevation(dp(2));
 
-        LinearLayout.LayoutParams cardParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
         cardParams.setMargins(0, 0, 0, dp(14));
         card.setLayoutParams(cardParams);
 
@@ -333,23 +254,22 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
         card.addView(studentId);
 
         TextView status = new TextView(this);
-        status.setText("Status: " + request.status.replace("_", " ").toUpperCase(Locale.ROOT));
+        status.setText("Status: " + request.status.replace("_", " ")
+                .toUpperCase(Locale.ROOT));
         status.setTextSize(12);
         status.setTypeface(null, Typeface.BOLD);
         status.setPadding(0, dp(10), 0, dp(8));
 
-        if (request.status.equals("issued")) {
+        if ("issued".equals(request.status) || "returned".equals(request.status)) {
             status.setTextColor(green);
-        } else if (request.status.equals("rejected")) {
+        } else if ("rejected".equals(request.status)) {
             status.setTextColor(red);
         } else {
             status.setTextColor(orange);
         }
-
         card.addView(status);
 
         if (request.dueDate != null) {
-
             TextView due = new TextView(this);
             due.setText("Due Date: " + request.dueDate.toDate().toString());
             due.setTextSize(12);
@@ -358,35 +278,18 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
             card.addView(due);
         }
 
-        // PENDING: APPROVE / REJECT
-        if (request.status.equals("pending")) {
-
+        if ("pending".equals(request.status)) {
             Button approve = createButton("Approve Request", green);
             Button reject = createButton("Reject Request", red);
-
             card.addView(approve);
             card.addView(reject);
-
             approve.setOnClickListener(v -> approveRequest(request));
             reject.setOnClickListener(v -> rejectRequest(request));
-        }
-
-        // RETURN REQUESTED: CONFIRM RETURN
-        else if (request.status.equals("return_requested")) {
-
-            Button confirmReturn =
-                    createButton("Confirm Book Return", purple);
-
+        } else if ("return_requested".equals(request.status)) {
+            Button confirmReturn = createButton("Confirm Book Return", purple);
             card.addView(confirmReturn);
-
-            confirmReturn.setOnClickListener(
-                    v -> confirmReturn(request)
-            );
-        }
-
-        // ISSUED: SHOW INFORMATION
-        else if (request.status.equals("issued")) {
-
+            confirmReturn.setOnClickListener(v -> confirmReturn(request));
+        } else if ("issued".equals(request.status)) {
             TextView issuedInfo = new TextView(this);
             issuedInfo.setText("This book is currently issued to the student.");
             issuedInfo.setTextSize(12);
@@ -397,159 +300,127 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
         requestsContainer.addView(card);
     }
 
-    // APPROVE REQUEST - ATOMIC TRANSACTION
+    // APPROVE REQUEST: book, request and review eligibility are updated atomically.
     private void approveRequest(BookRequest request) {
-
         if (!isAdmin) return;
 
-        if (request.bookId.isEmpty()) {
-            Toast.makeText(this, "Invalid book ID.", Toast.LENGTH_SHORT).show();
+        if (request.bookId.isEmpty() || request.studentId.isEmpty()) {
+            Toast.makeText(this, "Invalid book or student information.",
+                    Toast.LENGTH_SHORT).show();
             return;
         }
 
-        DocumentReference requestRef =
-                db.collection("bookRequests").document(request.requestId);
-
-        DocumentReference bookRef =
-                db.collection("books").document(request.bookId);
+        DocumentReference requestRef = db.collection("bookRequests")
+                .document(request.requestId);
+        DocumentReference bookRef = db.collection("books").document(request.bookId);
+        DocumentReference eligibilityRef = bookRef.collection("reviewEligibleStudents")
+                .document(request.studentId);
 
         Calendar calendar = Calendar.getInstance();
         calendar.add(Calendar.DAY_OF_YEAR, 14);
-
         Timestamp dueDate = new Timestamp(calendar.getTime());
 
         db.runTransaction(transaction -> {
-
             DocumentSnapshot requestDoc = transaction.get(requestRef);
             DocumentSnapshot bookDoc = transaction.get(bookRef);
 
             if (!requestDoc.exists() || !bookDoc.exists()) {
                 throw new IllegalStateException("Request or book not found.");
             }
-
             if (!"pending".equals(requestDoc.getString("status"))) {
                 throw new IllegalStateException("This request is no longer pending.");
             }
-
             if (!"available".equals(bookDoc.getString("status"))) {
                 throw new IllegalStateException("This book is no longer available.");
             }
 
             String studentId = requestDoc.getString("studentId");
-
-            if (studentId == null || studentId.isEmpty()) {
-                throw new IllegalStateException("Invalid student information.");
+            String actualBookId = requestDoc.getString("bookId");
+            if (studentId == null || studentId.isEmpty()
+                    || !request.studentId.equals(studentId)
+                    || !request.bookId.equals(actualBookId)) {
+                throw new IllegalStateException("Invalid student or book information.");
             }
 
             transaction.update(bookRef,
                     "status", "borrowed",
                     "borrowedBy", studentId,
                     "borrowedAt", FieldValue.serverTimestamp(),
-                    "dueDate", dueDate
-            );
+                    "dueDate", dueDate);
 
             transaction.update(requestRef,
                     "status", "issued",
                     "dueDate", dueDate,
-                    "approvedAt", FieldValue.serverTimestamp()
-            );
+                    "approvedAt", FieldValue.serverTimestamp());
+
+            Map<String, Object> eligibility = new HashMap<>();
+            eligibility.put("studentId", studentId);
+            eligibility.put("bookId", request.bookId);
+            eligibility.put("eligibleAt", FieldValue.serverTimestamp());
+            transaction.set(eligibilityRef, eligibility);
 
             return null;
-
-        }).addOnSuccessListener(unused -> {
-
-            Toast.makeText(
-                    this,
-                    "Book issued successfully. Return within 14 days.",
-                    Toast.LENGTH_LONG
-            ).show();
-
-        }).addOnFailureListener(e -> {
-
-            Toast.makeText(
-                    this,
-                    "Approval failed: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
-        });
+        }).addOnSuccessListener(unused ->
+                Toast.makeText(this,
+                        "Book issued successfully. Student can now review this book.",
+                        Toast.LENGTH_LONG).show()
+        ).addOnFailureListener(e ->
+                Toast.makeText(this, "Approval failed: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show()
+        );
     }
 
-    // REJECT REQUEST
     private void rejectRequest(BookRequest request) {
-
         if (!isAdmin) return;
 
-        DocumentReference requestRef =
-                db.collection("bookRequests").document(request.requestId);
+        DocumentReference requestRef = db.collection("bookRequests")
+                .document(request.requestId);
 
         db.runTransaction(transaction -> {
-
             DocumentSnapshot requestDoc = transaction.get(requestRef);
-
             if (!requestDoc.exists()) {
                 throw new IllegalStateException("Request not found.");
             }
-
             if (!"pending".equals(requestDoc.getString("status"))) {
                 throw new IllegalStateException("This request is no longer pending.");
             }
 
             transaction.update(requestRef,
                     "status", "rejected",
-                    "rejectedAt", FieldValue.serverTimestamp()
-            );
-
+                    "rejectedAt", FieldValue.serverTimestamp());
             return null;
-
-        }).addOnSuccessListener(unused -> {
-
-            Toast.makeText(
-                    this,
-                    "Borrow request rejected.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-        }).addOnFailureListener(e -> {
-
-            Toast.makeText(
-                    this,
-                    "Rejection failed: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
-        });
+        }).addOnSuccessListener(unused ->
+                Toast.makeText(this, "Borrow request rejected.",
+                        Toast.LENGTH_SHORT).show()
+        ).addOnFailureListener(e ->
+                Toast.makeText(this, "Rejection failed: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show()
+        );
     }
 
-    // CONFIRM BOOK RETURN
     private void confirmReturn(BookRequest request) {
-
         if (!isAdmin) return;
 
-        DocumentReference requestRef =
-                db.collection("bookRequests").document(request.requestId);
-
-        DocumentReference bookRef =
-                db.collection("books").document(request.bookId);
+        DocumentReference requestRef = db.collection("bookRequests")
+                .document(request.requestId);
+        DocumentReference bookRef = db.collection("books").document(request.bookId);
 
         db.runTransaction(transaction -> {
-
             DocumentSnapshot requestDoc = transaction.get(requestRef);
             DocumentSnapshot bookDoc = transaction.get(bookRef);
 
             if (!requestDoc.exists() || !bookDoc.exists()) {
                 throw new IllegalStateException("Request or book not found.");
             }
-
             if (!"return_requested".equals(requestDoc.getString("status"))) {
                 throw new IllegalStateException("Return request is no longer active.");
             }
-
             if (!"borrowed".equals(bookDoc.getString("status"))) {
                 throw new IllegalStateException("Book is not marked as borrowed.");
             }
 
             String borrowedBy = bookDoc.getString("borrowedBy");
             String studentId = requestDoc.getString("studentId");
-
             if (borrowedBy == null || !borrowedBy.equals(studentId)) {
                 throw new IllegalStateException("This book belongs to another student.");
             }
@@ -558,59 +429,40 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
                     "status", "available",
                     "borrowedBy", null,
                     "borrowedAt", null,
-                    "dueDate", null
-            );
+                    "dueDate", null);
 
             transaction.update(requestRef,
                     "status", "returned",
-                    "returnedAt", FieldValue.serverTimestamp()
-            );
+                    "returnedAt", FieldValue.serverTimestamp());
 
+            // Do not delete reviewEligibleStudents: returned students stay eligible.
             return null;
-
-        }).addOnSuccessListener(unused -> {
-
-            Toast.makeText(
-                    this,
-                    "Book return confirmed. Book is now available.",
-                    Toast.LENGTH_LONG
-            ).show();
-
-        }).addOnFailureListener(e -> {
-
-            Toast.makeText(
-                    this,
-                    "Return confirmation failed: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
-        });
+        }).addOnSuccessListener(unused ->
+                Toast.makeText(this, "Book return confirmed. Book is now available.",
+                        Toast.LENGTH_LONG).show()
+        ).addOnFailureListener(e ->
+                Toast.makeText(this, "Return confirmation failed: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show()
+        );
     }
 
     private Button createButton(String text, int color) {
-
         Button button = new Button(this);
         button.setText(text);
         button.setTextSize(13);
         button.setAllCaps(false);
         button.setTextColor(Color.WHITE);
         button.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(color)
-        );
+                android.content.res.ColorStateList.valueOf(color));
 
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        dp(46)
-                );
-
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
         params.setMargins(0, dp(6), 0, dp(4));
         button.setLayoutParams(params);
-
         return button;
     }
 
     private void showEmptyMessage(String message) {
-
         TextView empty = new TextView(this);
         empty.setText("📚\n\n" + message);
         empty.setTextSize(14);
@@ -618,29 +470,23 @@ public class ManageBookRequestsActivity extends AppCompatActivity {
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(dp(15), dp(25), dp(15), dp(25));
         empty.setBackground(rounded(Color.WHITE, 14));
-
         requestsContainer.addView(empty);
     }
 
     private GradientDrawable rounded(int color, int radius) {
-
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(radius));
-
         return drawable;
     }
 
     private int dp(int value) {
-
-        return (int) (value *
-                getResources().getDisplayMetrics().density);
+        return (int) (value * getResources().getDisplayMetrics().density);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-
         if (requestsListener != null) {
             requestsListener.remove();
             requestsListener = null;
