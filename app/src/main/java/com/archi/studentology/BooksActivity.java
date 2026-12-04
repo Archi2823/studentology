@@ -1,17 +1,20 @@
 package com.archi.studentology;
 
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -28,7 +31,6 @@ import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -68,16 +70,30 @@ public class BooksActivity extends AppCompatActivity {
         String category;
         String description;
         String status;
+        String condition;
+        String imageBase64;
+        double price;
 
-        Book(String id, String title, String author,
-             String category, String description, String status) {
-
+        Book(
+                String id,
+                String title,
+                String author,
+                String category,
+                String description,
+                String status,
+                String condition,
+                double price,
+                String imageBase64
+        ) {
             this.id = id;
             this.title = title;
             this.author = author;
             this.category = category;
             this.description = description;
             this.status = status;
+            this.condition = condition;
+            this.price = price;
+            this.imageBase64 = imageBase64;
         }
     }
 
@@ -125,7 +141,6 @@ public class BooksActivity extends AppCompatActivity {
         subtitle.setPadding(0, 0, 0, dp(18));
         main.addView(subtitle);
 
-        // SEARCH INPUT
         searchInput = new EditText(this);
         searchInput.setSingleLine(true);
         searchInput.setTextSize(14);
@@ -144,7 +159,6 @@ public class BooksActivity extends AppCompatActivity {
         searchParams.setMargins(0, 0, 0, dp(12));
         main.addView(searchInput, searchParams);
 
-        // CATEGORY FILTER
         categorySpinner = new Spinner(this);
         categorySpinner.setPadding(dp(8), dp(5), dp(8), dp(5));
         categorySpinner.setBackground(rounded(Color.WHITE, 13));
@@ -158,7 +172,6 @@ public class BooksActivity extends AppCompatActivity {
         spinnerParams.setMargins(0, 0, 0, dp(18));
         main.addView(categorySpinner, spinnerParams);
 
-        // RESULT HEADING
         LinearLayout headingRow = new LinearLayout(this);
         headingRow.setOrientation(LinearLayout.HORIZONTAL);
         headingRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -169,12 +182,14 @@ public class BooksActivity extends AppCompatActivity {
         heading.setTextColor(darkText);
         heading.setTypeface(null, Typeface.BOLD);
 
-        headingRow.addView(heading,
+        headingRow.addView(
+                heading,
                 new LinearLayout.LayoutParams(
                         0,
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         1
-                ));
+                )
+        );
 
         resultCount = new TextView(this);
         resultCount.setText("0 books");
@@ -192,13 +207,11 @@ public class BooksActivity extends AppCompatActivity {
         headingParams.setMargins(0, 0, 0, dp(12));
         main.addView(headingRow, headingParams);
 
-        // BOOKS CONTAINER
         booksContainer = new LinearLayout(this);
         booksContainer.setOrientation(LinearLayout.VERTICAL);
         main.addView(booksContainer);
 
-        // SEARCH LISTENER
-        searchInput.addTextChangedListener(new TextWatcher() {
+        searchInput.addTextChangedListener(new android.text.TextWatcher() {
 
             @Override
             public void beforeTextChanged(
@@ -212,11 +225,10 @@ public class BooksActivity extends AppCompatActivity {
             }
 
             @Override
-            public void afterTextChanged(Editable s) {
+            public void afterTextChanged(android.text.Editable s) {
             }
         });
 
-        // CATEGORY LISTENER
         categorySpinner.setOnItemSelectedListener(
                 new AdapterView.OnItemSelectedListener() {
 
@@ -281,6 +293,8 @@ public class BooksActivity extends AppCompatActivity {
                             String category = document.getString("category");
                             String description = document.getString("description");
                             String status = document.getString("status");
+                            String condition = document.getString("condition");
+                            String imageBase64 = document.getString("imageBase64");
 
                             if (title == null || title.trim().isEmpty()) {
                                 title = "Untitled Book";
@@ -298,11 +312,15 @@ public class BooksActivity extends AppCompatActivity {
                                 description = "";
                             }
 
-                            // Existing books without status are treated
-                            // as available in the display.
                             if (status == null || status.trim().isEmpty()) {
                                 status = "available";
                             }
+
+                            if (condition == null || condition.trim().isEmpty()) {
+                                condition = "Not specified";
+                            }
+
+                            double price = getBookPrice(document.get("price"));
 
                             allBooks.add(new Book(
                                     document.getId(),
@@ -310,7 +328,10 @@ public class BooksActivity extends AppCompatActivity {
                                     author.trim(),
                                     category.trim(),
                                     description.trim(),
-                                    status.trim()
+                                    status.trim(),
+                                    condition.trim(),
+                                    price,
+                                    imageBase64
                             ));
 
                             uniqueCategories.add(category.trim());
@@ -320,6 +341,23 @@ public class BooksActivity extends AppCompatActivity {
                     updateCategorySpinner(uniqueCategories);
                     filterBooks();
                 });
+    }
+
+    private double getBookPrice(Object value) {
+
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+
+        if (value instanceof String) {
+            try {
+                return Double.parseDouble((String) value);
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+
+        return 0;
     }
 
     // UPDATE CATEGORY SPINNER
@@ -415,6 +453,30 @@ public class BooksActivity extends AppCompatActivity {
         }
     }
 
+    // DECODE BASE64 IMAGE
+    private Bitmap decodeBookImage(String imageBase64) {
+
+        if (imageBase64 == null || imageBase64.trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            byte[] imageBytes = Base64.decode(
+                    imageBase64,
+                    Base64.DEFAULT
+            );
+
+            return BitmapFactory.decodeByteArray(
+                    imageBytes,
+                    0,
+                    imageBytes.length
+            );
+
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     // BOOK CARD
     private void addBookCard(Book book) {
 
@@ -432,6 +494,30 @@ public class BooksActivity extends AppCompatActivity {
 
         params.setMargins(0, 0, 0, dp(13));
         card.setLayoutParams(params);
+
+        // BOOK IMAGE
+        ImageView bookImage = new ImageView(this);
+        bookImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bookImage.setBackground(rounded(Color.rgb(241, 235, 252), 13));
+        bookImage.setClipToOutline(true);
+
+        LinearLayout.LayoutParams imageParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(185)
+                );
+
+        imageParams.setMargins(0, 0, 0, dp(13));
+        card.addView(bookImage, imageParams);
+
+        Bitmap bitmap = decodeBookImage(book.imageBase64);
+
+        if (bitmap != null) {
+            bookImage.setImageBitmap(bitmap);
+        } else {
+            bookImage.setImageResource(android.R.drawable.ic_menu_gallery);
+            bookImage.setScaleType(ImageView.ScaleType.CENTER);
+        }
 
         TextView title = new TextView(this);
         title.setText("📘  " + book.title);
@@ -453,10 +539,25 @@ public class BooksActivity extends AppCompatActivity {
         category.setTextColor(purple);
         category.setTypeface(null, Typeface.BOLD);
         category.setPadding(dp(9), dp(5), dp(9), dp(5));
-        category.setBackground(
-                rounded(Color.rgb(241, 235, 252), 9)
-        );
+        category.setBackground(rounded(Color.rgb(241, 235, 252), 9));
         card.addView(category);
+
+        // PRICE
+        TextView price = new TextView(this);
+        price.setText("Price: " + formatPrice(book.price));
+        price.setTextSize(14);
+        price.setTextColor(darkText);
+        price.setTypeface(null, Typeface.BOLD);
+        price.setPadding(0, dp(10), 0, dp(4));
+        card.addView(price);
+
+        // CONDITION
+        TextView condition = new TextView(this);
+        condition.setText("Condition: " + book.condition);
+        condition.setTextSize(13);
+        condition.setTextColor(mutedText);
+        condition.setPadding(0, dp(3), 0, dp(5));
+        card.addView(condition);
 
         if (!book.description.trim().isEmpty()) {
 
@@ -464,7 +565,7 @@ public class BooksActivity extends AppCompatActivity {
             description.setText(book.description);
             description.setTextSize(13);
             description.setTextColor(mutedText);
-            description.setPadding(0, dp(10), 0, 0);
+            description.setPadding(0, dp(8), 0, 0);
 
             card.addView(description);
         }
@@ -489,21 +590,26 @@ public class BooksActivity extends AppCompatActivity {
         card.addView(status);
 
         // DETAILS AND RATINGS BUTTON
-        // This makes the details/rating screen clearly accessible to students.
         Button detailsButton = new Button(this);
         detailsButton.setText("View Details & Ratings");
         detailsButton.setAllCaps(false);
         detailsButton.setTextSize(13);
         detailsButton.setTextColor(purple);
         detailsButton.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(Color.rgb(241, 235, 252))
+                android.content.res.ColorStateList.valueOf(
+                        Color.rgb(241, 235, 252)
+                )
         );
-        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(46)
-        );
+
+        LinearLayout.LayoutParams detailsParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(46)
+                );
+
         detailsParams.setMargins(0, dp(10), 0, 0);
         card.addView(detailsButton, detailsParams);
+
         detailsButton.setOnClickListener(v -> openBookDetails(book));
 
         // BORROW BUTTON
@@ -516,9 +622,7 @@ public class BooksActivity extends AppCompatActivity {
             borrowButton.setText("Currently Unavailable");
             borrowButton.setEnabled(false);
             borrowButton.setBackgroundTintList(
-                    android.content.res.ColorStateList.valueOf(
-                            Color.LTGRAY
-                    )
+                    android.content.res.ColorStateList.valueOf(Color.LTGRAY)
             );
 
         } else {
@@ -542,22 +646,40 @@ public class BooksActivity extends AppCompatActivity {
         buttonParams.setMargins(0, dp(10), 0, 0);
         card.addView(borrowButton, buttonParams);
 
-        // The card itself can also be tapped to open book details.
         card.setOnClickListener(v -> openBookDetails(book));
 
         booksContainer.addView(card);
     }
 
-    // OPEN BOOK DETAILS, DESCRIPTION, RATINGS AND REVIEWS
-    private void openBookDetails(Book book) {
-        android.content.Intent intent =
-                new android.content.Intent(BooksActivity.this, BookDetailsActivity.class);
+    private String formatPrice(double price) {
+
+        if (price == Math.floor(price)) {
+            return String.format(
+                    Locale.getDefault(),
+                    "₹%.0f",
+                    price
+            );
+        }
+
+        return String.format(
+                Locale.getDefault(),
+                "₹%.2f",
+                price
+        );
+    }
+
+      private void openBookDetails(Book book) {
+
+        Intent intent = new Intent(
+                BooksActivity.this,
+                BookDetailsActivity.class
+        );
+
         intent.putExtra("bookId", book.id);
         startActivity(intent);
     }
 
-    // STUDENT BORROW REQUEST
-    private void requestBorrow(Book book) {
+       private void requestBorrow(Book book) {
 
         FirebaseUser currentUser = auth.getCurrentUser();
 
@@ -581,7 +703,6 @@ public class BooksActivity extends AppCompatActivity {
 
         String uid = currentUser.getUid();
 
-        // Check existing active request for this student and book
         db.collection("bookRequests")
                 .whereEqualTo("studentId", uid)
                 .whereEqualTo("bookId", book.id)
@@ -631,8 +752,7 @@ public class BooksActivity extends AppCompatActivity {
                 });
     }
 
-    // CREATE REQUEST DOCUMENT
-    private void createBorrowRequest(Book book, String uid) {
+       private void createBorrowRequest(Book book, String uid) {
 
         db.collection("users")
                 .document(uid)
@@ -689,8 +809,7 @@ public class BooksActivity extends AppCompatActivity {
                 });
     }
 
-    // ROUNDED BACKGROUND
-    private GradientDrawable rounded(int color, int radius) {
+       private GradientDrawable rounded(int color, int radius) {
 
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
@@ -699,8 +818,7 @@ public class BooksActivity extends AppCompatActivity {
         return drawable;
     }
 
-    // DP CONVERSION
-    private int dp(int value) {
+        private int dp(int value) {
 
         return (int) (value *
                 getResources().getDisplayMetrics().density);

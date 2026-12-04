@@ -2,24 +2,35 @@
 package com.archi.studentology;
 
 import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.Gravity;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
-import com.google.firebase.firestore.FieldValue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -29,10 +40,23 @@ public class ManageBooksActivity extends AppCompatActivity {
     private LinearLayout booksContainer;
     private ListenerRegistration booksListener;
 
+    private ActivityResultLauncher<String> imagePickerLauncher;
+
+    private ImageView dialogImagePreview;
+    private String selectedImageBase64 = "";
+    private String existingImageBase64 = "";
+
     private final int purple = Color.rgb(108, 66, 193);
     private final int background = Color.rgb(245, 243, 250);
     private final int darkText = Color.rgb(55, 45, 70);
     private final int mutedText = Color.rgb(125, 120, 135);
+
+    private final String[] conditions = {
+            "New",
+            "Like New",
+            "Good",
+            "Fair"
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,10 +64,46 @@ public class ManageBooksActivity extends AppCompatActivity {
 
         db = FirebaseFirestore.getInstance();
 
+        // GALLERY IMAGE PICKER
+        imagePickerLauncher = registerForActivityResult(
+                new ActivityResultContracts.GetContent(),
+                uri -> {
+                    if (uri != null) {
+                        String imageBase64 = compressAndConvertImage(uri);
+
+                        if (imageBase64 != null && !imageBase64.isEmpty()) {
+
+                            selectedImageBase64 = imageBase64;
+
+                            if (dialogImagePreview != null) {
+                                displayImage(
+                                        dialogImagePreview,
+                                        selectedImageBase64
+                                );
+                            }
+
+                            Toast.makeText(
+                                    this,
+                                    "Image selected successfully.",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+
+                        } else {
+                            Toast.makeText(
+                                    this,
+                                    "Unable to process image. Please select another image.",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                        }
+                    }
+                }
+        );
+
         buildScreen();
         loadBooks();
     }
 
+    // MAIN SCREEN
     private void buildScreen() {
 
         ScrollView scrollView = new ScrollView(this);
@@ -162,6 +222,14 @@ public class ManageBooksActivity extends AppCompatActivity {
                         String category = document.getString("category");
                         String description = document.getString("description");
                         String status = document.getString("status");
+                        String condition = document.getString("condition");
+                        String imageBase64 = document.getString("imageBase64");
+
+                        Object priceValue = document.get("price");
+
+                        String price = priceValue == null
+                                ? ""
+                                : String.valueOf(priceValue);
 
                         // INITIALIZE STATUS FOR OLD BOOKS
                         if (status == null || status.trim().isEmpty()) {
@@ -187,7 +255,10 @@ public class ManageBooksActivity extends AppCompatActivity {
                                 author == null ? "" : author,
                                 category == null ? "" : category,
                                 description == null ? "" : description,
-                                status
+                                status,
+                                price,
+                                condition == null ? "" : condition,
+                                imageBase64 == null ? "" : imageBase64
                         );
                     }
                 });
@@ -200,7 +271,10 @@ public class ManageBooksActivity extends AppCompatActivity {
             String author,
             String category,
             String description,
-            String status
+            String status,
+            String price,
+            String condition,
+            String imageBase64
     ) {
 
         LinearLayout card = new LinearLayout(this);
@@ -217,6 +291,30 @@ public class ManageBooksActivity extends AppCompatActivity {
 
         cardParams.setMargins(0, 0, 0, dp(13));
         card.setLayoutParams(cardParams);
+
+        // BOOK IMAGE
+        if (imageBase64 != null && !imageBase64.trim().isEmpty()) {
+
+            ImageView bookImage = new ImageView(this);
+
+            LinearLayout.LayoutParams imageParams =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(180)
+                    );
+
+            imageParams.setMargins(0, 0, 0, dp(12));
+
+            bookImage.setLayoutParams(imageParams);
+            bookImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            bookImage.setBackground(rounded(
+                    Color.rgb(245, 243, 250), 12
+            ));
+
+            displayImage(bookImage, imageBase64);
+
+            card.addView(bookImage);
+        }
 
         // BOOK TITLE
         TextView bookTitle = new TextView(this);
@@ -241,6 +339,28 @@ public class ManageBooksActivity extends AppCompatActivity {
         categoryText.setTextColor(purple);
         categoryText.setTypeface(null, Typeface.BOLD);
         card.addView(categoryText);
+
+        // PRICE
+        if (!price.trim().isEmpty()) {
+
+            TextView priceText = new TextView(this);
+            priceText.setText("Price: ₹" + price);
+            priceText.setTextSize(13);
+            priceText.setTextColor(darkText);
+            priceText.setPadding(0, dp(7), 0, dp(3));
+            card.addView(priceText);
+        }
+
+        // CONDITION
+        if (!condition.trim().isEmpty()) {
+
+            TextView conditionText = new TextView(this);
+            conditionText.setText("Condition: " + condition);
+            conditionText.setTextSize(13);
+            conditionText.setTextColor(mutedText);
+            conditionText.setPadding(0, dp(3), 0, dp(3));
+            card.addView(conditionText);
+        }
 
         // BOOK STATUS
         TextView statusText = new TextView(this);
@@ -295,13 +415,187 @@ public class ManageBooksActivity extends AppCompatActivity {
                         title,
                         author,
                         category,
-                        description
+                        description,
+                        price,
+                        condition,
+                        imageBase64
                 }
         ));
 
         delete.setOnClickListener(v -> confirmDelete(id, title));
 
         booksContainer.addView(card);
+    }
+
+    // DISPLAY BASE64 IMAGE
+    private void displayImage(ImageView imageView, String base64) {
+
+        try {
+            if (base64 == null || base64.trim().isEmpty()) {
+                return;
+            }
+
+            byte[] imageBytes = Base64.decode(base64, Base64.DEFAULT);
+
+            Bitmap bitmap = BitmapFactory.decodeByteArray(
+                    imageBytes,
+                    0,
+                    imageBytes.length
+            );
+
+            if (bitmap != null) {
+                imageView.setImageBitmap(bitmap);
+            }
+
+        } catch (Exception e) {
+            imageView.setImageDrawable(null);
+        }
+    }
+
+    // COMPRESS IMAGE AND CONVERT TO BASE64
+    private String compressAndConvertImage(Uri uri) {
+
+        try {
+
+            // READ IMAGE DIMENSIONS FIRST
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+
+            InputStream boundsStream =
+                    getContentResolver().openInputStream(uri);
+
+            if (boundsStream == null) return null;
+
+            BitmapFactory.decodeStream(
+                    boundsStream,
+                    null,
+                    bounds
+            );
+
+            boundsStream.close();
+
+            int width = bounds.outWidth;
+            int height = bounds.outHeight;
+
+            if (width <= 0 || height <= 0) return null;
+
+            // RESIZE IMAGE TO MAXIMUM 600 PIXELS
+            int maxSize = 600;
+
+            int sampleSize = 1;
+
+            while (width / sampleSize > maxSize
+                    || height / sampleSize > maxSize) {
+
+                sampleSize *= 2;
+            }
+
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sampleSize;
+
+            InputStream imageStream =
+                    getContentResolver().openInputStream(uri);
+
+            if (imageStream == null) return null;
+
+            Bitmap bitmap = BitmapFactory.decodeStream(
+                    imageStream,
+                    null,
+                    options
+            );
+
+            imageStream.close();
+
+            if (bitmap == null) return null;
+
+            // FINAL RESIZE
+            int originalWidth = bitmap.getWidth();
+            int originalHeight = bitmap.getHeight();
+
+            float scale = Math.min(
+                    1f,
+                    (float) maxSize / Math.max(
+                            originalWidth,
+                            originalHeight
+                    )
+            );
+
+            int newWidth = Math.max(
+                    1,
+                    Math.round(originalWidth * scale)
+            );
+
+            int newHeight = Math.max(
+                    1,
+                    Math.round(originalHeight * scale)
+            );
+
+            Bitmap resizedBitmap = Bitmap.createScaledBitmap(
+                    bitmap,
+                    newWidth,
+                    newHeight,
+                    true
+            );
+
+            if (resizedBitmap != bitmap) {
+                bitmap.recycle();
+            }
+
+            // JPEG COMPRESSION
+            ByteArrayOutputStream outputStream =
+                    new ByteArrayOutputStream();
+
+            int quality = 65;
+
+            resizedBitmap.compress(
+                    Bitmap.CompressFormat.JPEG,
+                    quality,
+                    outputStream
+            );
+
+            // KEEP IMAGE SIZE SAFE FOR FIRESTORE
+            while (outputStream.size() > 450000 && quality > 25) {
+
+                outputStream.reset();
+                quality -= 10;
+
+                resizedBitmap.compress(
+                        Bitmap.CompressFormat.JPEG,
+                        quality,
+                        outputStream
+                );
+            }
+
+            resizedBitmap.recycle();
+
+            if (outputStream.size() > 450000) {
+
+                Toast.makeText(
+                        this,
+                        "Image is too large. Please select a smaller image.",
+                        Toast.LENGTH_LONG
+                ).show();
+
+                return null;
+            }
+
+            byte[] imageBytes = outputStream.toByteArray();
+
+            return Base64.encodeToString(
+                    imageBytes,
+                    Base64.NO_WRAP
+            );
+
+        } catch (Exception e) {
+
+            Toast.makeText(
+                    this,
+                    "Image error: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+            ).show();
+
+            return null;
+        }
     }
 
     // ACTION TEXT
@@ -324,30 +618,153 @@ public class ManageBooksActivity extends AppCompatActivity {
 
         boolean isEdit = bookId != null;
 
+        selectedImageBase64 = "";
+        existingImageBase64 = "";
+
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(10), dp(20), dp(5));
 
         EditText titleInput = createInput("Book title");
         EditText authorInput = createInput("Author name");
-        EditText categoryInput = createInput("Category (e.g. Programming)");
+        EditText categoryInput = createInput(
+                "Category (e.g. Programming)"
+        );
+
         EditText descriptionInput =
                 createInput("Book description (optional)");
 
+        EditText priceInput = createInput("Price (₹)");
+
+        priceInput.setInputType(
+                android.text.InputType.TYPE_CLASS_NUMBER
+                        | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        );
+
         descriptionInput.setMinLines(3);
         descriptionInput.setGravity(Gravity.TOP);
+
+        // IMAGE LABEL
+        TextView imageLabel = new TextView(this);
+        imageLabel.setText("Book Image");
+        imageLabel.setTextSize(13);
+        imageLabel.setTextColor(darkText);
+        imageLabel.setTypeface(null, Typeface.BOLD);
+        imageLabel.setPadding(0, dp(12), 0, dp(7));
+
+        form.addView(imageLabel);
+
+        // IMAGE PREVIEW
+        dialogImagePreview = new ImageView(this);
+
+        LinearLayout.LayoutParams previewParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(160)
+                );
+
+        previewParams.setMargins(0, 0, 0, dp(8));
+
+        dialogImagePreview.setLayoutParams(previewParams);
+        dialogImagePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        dialogImagePreview.setBackground(
+                rounded(Color.rgb(245, 243, 250), 12)
+        );
+
+        form.addView(dialogImagePreview);
+
+        // SELECT IMAGE BUTTON
+        TextView selectImageButton = new TextView(this);
+        selectImageButton.setText("Choose Book Image");
+        selectImageButton.setTextSize(13);
+        selectImageButton.setTextColor(purple);
+        selectImageButton.setTypeface(null, Typeface.BOLD);
+        selectImageButton.setGravity(Gravity.CENTER);
+        selectImageButton.setPadding(
+                dp(12), dp(11), dp(12), dp(11)
+        );
+        selectImageButton.setBackground(
+                rounded(Color.rgb(239, 232, 252), 10)
+        );
+
+        LinearLayout.LayoutParams selectImageParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        selectImageParams.setMargins(0, 0, 0, dp(12));
+
+        form.addView(selectImageButton, selectImageParams);
+
+        selectImageButton.setOnClickListener(v ->
+                imagePickerLauncher.launch("image/*")
+        );
+
+        // CONDITION LABEL
+        TextView conditionLabel = new TextView(this);
+        conditionLabel.setText("Book Condition");
+        conditionLabel.setTextSize(13);
+        conditionLabel.setTextColor(darkText);
+        conditionLabel.setTypeface(null, Typeface.BOLD);
+        conditionLabel.setPadding(0, dp(10), 0, dp(5));
+
+        Spinner conditionSpinner = new Spinner(this);
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                conditions
+        );
+
+        adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+
+        conditionSpinner.setAdapter(adapter);
 
         form.addView(titleInput);
         form.addView(authorInput);
         form.addView(categoryInput);
         form.addView(descriptionInput);
+        form.addView(priceInput);
+        form.addView(conditionLabel);
+        form.addView(conditionSpinner);
 
+        // LOAD EXISTING DATA
         if (isEdit && existingData != null) {
 
             titleInput.setText(existingData[0]);
             authorInput.setText(existingData[1]);
             categoryInput.setText(existingData[2]);
             descriptionInput.setText(existingData[3]);
+            priceInput.setText(existingData[4]);
+
+            String oldCondition = existingData[5];
+
+            if (oldCondition != null) {
+                for (int i = 0; i < conditions.length; i++) {
+
+                    if (conditions[i].equalsIgnoreCase(oldCondition)) {
+                        conditionSpinner.setSelection(i);
+                        break;
+                    }
+                }
+            }
+
+            // KEEP OLD IMAGE
+            if (existingData.length > 6
+                    && existingData[6] != null) {
+
+                existingImageBase64 = existingData[6];
+
+                if (!existingImageBase64.trim().isEmpty()) {
+                    displayImage(
+                            dialogImagePreview,
+                            existingImageBase64
+                    );
+                }
+            }
         }
 
         AlertDialog dialog = new AlertDialog.Builder(this)
@@ -364,8 +781,14 @@ public class ManageBooksActivity extends AppCompatActivity {
             String title = titleInput.getText().toString().trim();
             String author = authorInput.getText().toString().trim();
             String category = categoryInput.getText().toString().trim();
+
             String description =
                     descriptionInput.getText().toString().trim();
+
+            String priceText = priceInput.getText().toString().trim();
+
+            String condition =
+                    conditionSpinner.getSelectedItem().toString();
 
             if (title.isEmpty() || author.isEmpty() || category.isEmpty()) {
 
@@ -378,12 +801,60 @@ public class ManageBooksActivity extends AppCompatActivity {
                 return;
             }
 
+            if (priceText.isEmpty()) {
+
+                Toast.makeText(
+                        this,
+                        "Please enter book price.",
+                        Toast.LENGTH_SHORT
+                ).show();
+
+                return;
+            }
+
+            double price;
+
+            try {
+
+                price = Double.parseDouble(priceText);
+
+                if (price < 0) {
+
+                    Toast.makeText(
+                            this,
+                            "Price cannot be negative.",
+                            Toast.LENGTH_SHORT
+                    ).show();
+
+                    return;
+                }
+
+            } catch (NumberFormatException e) {
+
+                Toast.makeText(
+                        this,
+                        "Please enter a valid price.",
+                        Toast.LENGTH_SHORT
+                ).show();
+
+                return;
+            }
+
+            // USE NEW IMAGE IF SELECTED.
+            // OTHERWISE PRESERVE EXISTING IMAGE.
+            String finalImageBase64 = !selectedImageBase64.isEmpty()
+                    ? selectedImageBase64
+                    : existingImageBase64;
+
             Map<String, Object> book = new HashMap<>();
 
             book.put("title", title);
             book.put("author", author);
             book.put("category", category);
             book.put("description", description);
+            book.put("price", price);
+            book.put("condition", condition);
+            book.put("imageBase64", finalImageBase64);
             book.put("updatedAt", FieldValue.serverTimestamp());
 
             if (isEdit) {
@@ -413,8 +884,10 @@ public class ManageBooksActivity extends AppCompatActivity {
                 // NEW BOOK DEFAULT STATUS
                 book.put("status", "available");
 
-                book.put("createdAt",
-                        FieldValue.serverTimestamp());
+                book.put(
+                        "createdAt",
+                        FieldValue.serverTimestamp()
+                );
 
                 db.collection("books")
                         .add(book)
@@ -516,5 +989,7 @@ public class ManageBooksActivity extends AppCompatActivity {
             booksListener.remove();
             booksListener = null;
         }
+
+        dialogImagePreview = null;
     }
 }

@@ -1,14 +1,17 @@
-
 package com.archi.studentology;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -53,14 +56,29 @@ public class BookDetailsActivity extends AppCompatActivity {
     private boolean eligibilityChecked = false;
     private boolean myReviewLoaded = false;
 
-    private TextView tvTitle, tvAuthor, tvCategory, tvDescription, tvStatus;
-    private TextView tvAverage, tvCount, tvStarHint, tvReviewAccess;
+    private ImageView ivBookImage;
 
-    private LinearLayout starsLayout, reviewsLayout, reviewForm;
+    private TextView tvTitle;
+    private TextView tvAuthor;
+    private TextView tvCategory;
+    private TextView tvPrice;
+    private TextView tvCondition;
+    private TextView tvDescription;
+    private TextView tvStatus;
+
+    private TextView tvAverage;
+    private TextView tvCount;
+    private TextView tvStarHint;
+    private TextView tvReviewAccess;
+
+    private LinearLayout starsLayout;
+    private LinearLayout reviewsLayout;
+    private LinearLayout reviewForm;
 
     private EditText etReview;
 
-    private Button btnSaveReview, btnBorrow;
+    private Button btnSaveReview;
+    private Button btnBorrow;
 
     private ListenerRegistration bookListener;
     private ListenerRegistration reviewsListener;
@@ -76,8 +94,12 @@ public class BookDetailsActivity extends AppCompatActivity {
         bookId = getIntent().getStringExtra("bookId");
 
         if (bookId == null || bookId.trim().isEmpty()) {
-            Toast.makeText(this, "Book details not found.",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(
+                    this,
+                    "Book details not found.",
+                    Toast.LENGTH_LONG
+            ).show();
+
             finish();
             return;
         }
@@ -106,11 +128,25 @@ public class BookDetailsActivity extends AppCompatActivity {
         heading.setPadding(0, dp(12), 0, dp(18));
         root.addView(heading);
 
+
         LinearLayout info = card();
 
-        TextView icon = text("📘", 42, darkText, false);
-        icon.setGravity(Gravity.CENTER);
-        info.addView(icon);
+        ivBookImage = new ImageView(this);
+        ivBookImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        ivBookImage.setBackground(
+                rounded(Color.rgb(241, 235, 252), 13)
+        );
+        ivBookImage.setClipToOutline(true);
+        ivBookImage.setImageResource(android.R.drawable.ic_menu_gallery);
+
+        LinearLayout.LayoutParams imageParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(250)
+                );
+
+        imageParams.setMargins(0, 0, 0, dp(12));
+        info.addView(ivBookImage, imageParams);
 
         tvTitle = text("Loading...", 22, darkText, true);
         tvTitle.setGravity(Gravity.CENTER);
@@ -126,21 +162,41 @@ public class BookDetailsActivity extends AppCompatActivity {
         tvCategory.setPadding(0, dp(12), 0, dp(10));
         info.addView(tvCategory);
 
+
+        tvPrice = text("", 16, darkText, true);
+        tvPrice.setGravity(Gravity.CENTER);
+        tvPrice.setPadding(0, dp(5), 0, dp(7));
+        info.addView(tvPrice);
+
+
+        tvCondition = text("", 14, muted, true);
+        tvCondition.setGravity(Gravity.CENTER);
+        tvCondition.setPadding(0, dp(4), 0, dp(10));
+        info.addView(tvCondition);
+
         tvStatus = text("", 13, green, true);
         tvStatus.setGravity(Gravity.CENTER);
         info.addView(tvStatus);
 
         root.addView(info);
 
+
         addSection(root, "About this book");
 
         LinearLayout descriptionCard = card();
 
-        tvDescription = text("Loading description...", 14, muted, false);
+        tvDescription = text(
+                "Loading description...",
+                14,
+                muted,
+                false
+        );
+
         tvDescription.setLineSpacing(dp(3), 1f);
 
         descriptionCard.addView(tvDescription);
         root.addView(descriptionCard);
+
 
         addSection(root, "Student Ratings & Reviews");
 
@@ -161,6 +217,7 @@ public class BookDetailsActivity extends AppCompatActivity {
         summary.addView(tvCount);
 
         root.addView(summary);
+
 
         addSection(root, "Write your review");
 
@@ -221,6 +278,7 @@ public class BookDetailsActivity extends AppCompatActivity {
         reviewForm.setVisibility(View.GONE);
         root.addView(reviewForm);
 
+        // STUDENT REVIEWS
         addSection(root, "Reviews from students");
 
         reviewsLayout = new LinearLayout(this);
@@ -228,6 +286,7 @@ public class BookDetailsActivity extends AppCompatActivity {
 
         root.addView(reviewsLayout);
 
+        // BORROW BUTTON
         btnBorrow = new Button(this);
         btnBorrow.setText("Borrow Book");
         btnBorrow.setAllCaps(false);
@@ -251,13 +310,16 @@ public class BookDetailsActivity extends AppCompatActivity {
         setContentView(scroll);
     }
 
+    // LOAD BOOK DETAILS FROM FIRESTORE
     private void loadBook() {
 
         bookListener = db.collection("books")
                 .document(bookId)
                 .addSnapshotListener((doc, error) -> {
 
-                    if (isFinishing() || isDestroyed()) return;
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
 
                     if (error != null) {
                         toast("Unable to load book: " + error.getMessage());
@@ -286,6 +348,22 @@ public class BookDetailsActivity extends AppCompatActivity {
                             doc.getString("category"),
                             "Other"
                     ));
+
+                    // PRICE
+                    double price = getBookPrice(doc.get("price"));
+                    tvPrice.setText("Price: " + formatPrice(price));
+
+                    // CONDITION
+                    tvCondition.setText(
+                            "Condition: " + value(
+                                    doc.getString("condition"),
+                                    "Not specified"
+                            )
+                    );
+
+                    // IMAGE
+                    String imageBase64 = doc.getString("imageBase64");
+                    displayBookImage(imageBase64);
 
                     tvDescription.setText(value(
                             doc.getString("description"),
@@ -328,9 +406,96 @@ public class BookDetailsActivity extends AppCompatActivity {
                 });
     }
 
+    private double getBookPrice(Object value) {
+
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+
+        if (value instanceof String) {
+            try {
+                return Double.parseDouble((String) value);
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+
+        return 0;
+    }
+
+    private String formatPrice(double price) {
+
+        if (price == Math.floor(price)) {
+            return String.format(
+                    Locale.getDefault(),
+                    "₹%.0f",
+                    price
+            );
+        }
+
+        return String.format(
+                Locale.getDefault(),
+                "₹%.2f",
+                price
+        );
+    }
+
+    // DISPLAY FIRESTORE BASE64 IMAGE
+    private void displayBookImage(String imageBase64) {
+
+        if (ivBookImage == null) {
+            return;
+        }
+
+        if (imageBase64 == null || imageBase64.trim().isEmpty()) {
+            ivBookImage.setImageResource(
+                    android.R.drawable.ic_menu_gallery
+            );
+            ivBookImage.setScaleType(ImageView.ScaleType.CENTER);
+            return;
+        }
+
+        try {
+
+            byte[] imageBytes = Base64.decode(
+                    imageBase64,
+                    Base64.DEFAULT
+            );
+
+            Bitmap bitmap = BitmapFactory.decodeByteArray(
+                    imageBytes,
+                    0,
+                    imageBytes.length
+            );
+
+            if (bitmap != null) {
+                ivBookImage.setImageBitmap(bitmap);
+                ivBookImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            } else {
+                showDefaultBookImage();
+            }
+
+        } catch (Exception e) {
+            showDefaultBookImage();
+        }
+    }
+
+    private void showDefaultBookImage() {
+
+        if (ivBookImage != null) {
+            ivBookImage.setImageResource(
+                    android.R.drawable.ic_menu_gallery
+            );
+            ivBookImage.setScaleType(ImageView.ScaleType.CENTER);
+        }
+    }
+
+    // DRAW SELECTABLE STARS
     private void drawStars() {
 
-        if (starsLayout == null) return;
+        if (starsLayout == null) {
+            return;
+        }
 
         starsLayout.removeAllViews();
 
@@ -362,6 +527,7 @@ public class BookDetailsActivity extends AppCompatActivity {
         }
     }
 
+    // CHECK REVIEW ELIGIBILITY
     private void checkReviewEligibility() {
 
         FirebaseUser user = auth.getCurrentUser();
@@ -382,7 +548,9 @@ public class BookDetailsActivity extends AppCompatActivity {
                 .document(user.getUid())
                 .addSnapshotListener((snapshot, error) -> {
 
-                    if (isFinishing() || isDestroyed()) return;
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
 
                     if (error != null) {
 
@@ -391,10 +559,7 @@ public class BookDetailsActivity extends AppCompatActivity {
 
                         reviewForm.setVisibility(View.GONE);
 
-                        // Do not show a Permission Denied toast here.
-                        // The review form remains hidden until eligibility
-                        // can be verified successfully.
-
+                        // Keep the form hidden until eligibility is verified.
                         return;
                     }
 
@@ -421,6 +586,7 @@ public class BookDetailsActivity extends AppCompatActivity {
                 });
     }
 
+    // LOAD ALL REVIEWS
     private void loadReviews() {
 
         reviewsListener = db.collection("books")
@@ -429,7 +595,9 @@ public class BookDetailsActivity extends AppCompatActivity {
                 .orderBy("updatedAt", Query.Direction.DESCENDING)
                 .addSnapshotListener((snapshot, error) -> {
 
-                    if (isFinishing() || isDestroyed()) return;
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
 
                     if (error != null) {
                         toast("Unable to load reviews: " + error.getMessage());
@@ -495,6 +663,7 @@ public class BookDetailsActivity extends AppCompatActivity {
                 });
     }
 
+    // DISPLAY INDIVIDUAL REVIEW
     private void addReview(DocumentSnapshot review) {
 
         LinearLayout item = card();
@@ -560,11 +729,14 @@ public class BookDetailsActivity extends AppCompatActivity {
         reviewsLayout.addView(item);
     }
 
+    // LOAD CURRENT STUDENT'S REVIEW
     private void loadMyReview() {
 
         FirebaseUser user = auth.getCurrentUser();
 
-        if (user == null || !canReview) return;
+        if (user == null || !canReview) {
+            return;
+        }
 
         db.collection("books")
                 .document(bookId)
@@ -579,7 +751,9 @@ public class BookDetailsActivity extends AppCompatActivity {
 
                     myReviewLoaded = true;
 
-                    if (!doc.exists()) return;
+                    if (!doc.exists()) {
+                        return;
+                    }
 
                     Object raw = doc.get("rating");
 
@@ -605,6 +779,7 @@ public class BookDetailsActivity extends AppCompatActivity {
                 );
     }
 
+    // SAVE OR UPDATE REVIEW
     private void saveReview() {
 
         FirebaseUser user = auth.getCurrentUser();
@@ -637,7 +812,9 @@ public class BookDetailsActivity extends AppCompatActivity {
             return;
         }
 
-        if (saving) return;
+        if (saving) {
+            return;
+        }
 
         saving = true;
         btnSaveReview.setEnabled(false);
@@ -754,6 +931,7 @@ public class BookDetailsActivity extends AppCompatActivity {
         toast("Could not save review: " + message);
     }
 
+    // BORROW REQUEST
     private void requestBorrow() {
 
         FirebaseUser user = auth.getCurrentUser();
@@ -798,6 +976,8 @@ public class BookDetailsActivity extends AppCompatActivity {
                         toast("Unable to check requests: " + e.getMessage())
                 );
     }
+
+
     private void createBorrowRequest(String uid) {
 
         db.collection("users")
@@ -839,6 +1019,7 @@ public class BookDetailsActivity extends AppCompatActivity {
                 );
     }
 
+
     private void addSection(LinearLayout parent, String label) {
 
         TextView heading = text(label, 18, darkText, true);
@@ -847,6 +1028,7 @@ public class BookDetailsActivity extends AppCompatActivity {
 
         parent.addView(heading);
     }
+
 
     private LinearLayout card() {
 
@@ -894,12 +1076,14 @@ public class BookDetailsActivity extends AppCompatActivity {
         return view;
     }
 
+    // SAFE STRING VALUE
     private String value(String value, String fallback) {
 
         return value == null || value.trim().isEmpty()
                 ? fallback
                 : value.trim();
     }
+
 
     private GradientDrawable rounded(int color, int radius) {
 
@@ -911,6 +1095,7 @@ public class BookDetailsActivity extends AppCompatActivity {
         return drawable;
     }
 
+
     private int dp(int value) {
 
         return (int) (
@@ -918,6 +1103,7 @@ public class BookDetailsActivity extends AppCompatActivity {
         );
     }
 
+    // TOAST
     private void toast(String message) {
 
         Toast.makeText(
